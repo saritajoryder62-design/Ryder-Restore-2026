@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight } from "lucide-react";
+import { signIn } from "@/app/actions";
+
+export function LoginForm() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const next = params.get("next") ?? "/admin";
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (submitting) return;
+
+    setSubmitting(true);
+    setError(null);
+
+    const result = await signIn(email, password);
+
+    if (!result.ok) {
+      setError(result.error);
+      setSubmitting(false);
+      return;
+    }
+
+    // Only ever bounce back inside this site.
+    router.replace(next.startsWith("/") ? next : "/admin");
+    router.refresh();
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      noValidate
+      className="mx-auto max-w-md rounded-3xl border border-clay bg-linen/50 p-8 md:p-10"
+      aria-label="Admin sign in"
+    >
+      <label htmlFor="email" className="block text-xs tracking-[0.08em] text-stone uppercase">
+        Email
+      </label>
+      <input
+        id="email"
+        type="email"
+        autoComplete="email"
+        value={email}
+        onChange={(event) => setEmail(event.target.value)}
+        className="mt-2.5 w-full rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
+      />
+
+      <label
+        htmlFor="password"
+        className="mt-6 block text-xs tracking-[0.08em] text-stone uppercase"
+      >
+        Password
+      </label>
+      <input
+        id="password"
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+        className="mt-2.5 w-full rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
+      />
+
+      {error && (
+        <p role="alert" className="mt-5 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      <button
+        type="submit"
+        disabled={submitting}
+        className="group mt-8 inline-flex items-center gap-3 rounded-full bg-ember-700 px-7 py-3.5 text-sm font-medium text-bone transition-colors hover:bg-ember-600 disabled:cursor-not-allowed disabled:bg-clay disabled:text-stone"
+      >
+        {submitting ? "Signing in…" : "Sign in"}
+        {!submitting && (
+          <ArrowRight
+            className="size-4 transition-transform duration-300 group-hover:translate-x-1"
+            strokeWidth={1.75}
+            aria-hidden
+          />
+        )}
+      </button>
+    </form>
+  );
+}

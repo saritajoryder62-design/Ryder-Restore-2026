@@ -1,0 +1,129 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import {
+  LOCATIONS,
+  SEED_BOOKINGS,
+  SEED_SESSIONS,
+  type Booking,
+  type SaunaLocation,
+  type Session,
+} from "@/lib/data";
+import type { AvailabilityRow, BookingRow, LocationRow } from "@/lib/supabase/types";
+
+export interface Roster {
+  locations: SaunaLocation[];
+  sessions: Session[];
+  /** Confirmed seats per session id — public, and safe to send to the browser. */
+  seatsTaken: Record<string, number>;
+  /** Customer rows. Empty unless the request carries a signed-in admin. */
+  bookings: Booking[];
+  /** False when no Supabase credentials are set — the seed roster is standing in. */
+  configured: boolean;
+}
+
+/** Keeps the site renderable before Supabase is wired up, and during a build. */
+function seedRoster(): Roster {
+  const seatsTaken: Record<string, number> = {};
+  for (const booking of SEED_BOOKINGS) {
+    if (booking.status !== "confirmed") continue;
+    seatsTaken[booking.sessionId] = (seatsTaken[booking.sessionId] ?? 0) + booking.seats;
+  }
+  return {
+    locations: LOCATIONS,
+    sessions: SEED_SESSIONS,
+    seatsTaken,
+    bookings: SEED_BOOKINGS,
+    configured: false,
+  };
+}
+
+/** "06:00:00" -> "06:00" */
+function toHHMM(time: string) {
+  return time.slice(0, 5);
+}
+
+function toSession(row: AvailabilityRow): Session {
+  return {
+    id: row.session_id,
+    locationId: row.location_id as Session["locationId"],
+    date: row.date,
+    start: toHHMM(row.start_time),
+    capacity: row.capacity,
+    status: row.status,
+  };
+}
+
+function toBooking(row: BookingRow): Booking {
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    seats: row.seats,
+    status: row.status,
+    reference: row.reference,
+  };
+}
+
+function toLocation(row: LocationRow, sessions: Session[]): SaunaLocation {
+  const mine = sessions.filter((s) => s.locationId === row.id);
+  return {
+    id: row.id as SaunaLocation["id"],
+    name: row.name,
+    region: row.region,
+    meetPoint: row.meet_point,
+    blurb: row.blurb,
+    image: row.image,
+    // Dates and slots are derived from the roster, so adding a session in the
+    // dashboard is all it takes for a new date to appear on the booking form.
+    dates: [...new Set(mine.map((s) => s.date))].sort(),
+    slots: [...new Set(mine.map((s) => s.start))].sort(),
+  };
+}
+
+/**
+ * One round trip for everything the pages render. Bookings come back only for
+ * signed-in admins — RLS drops them for anonymous visitors, it is not filtered
+ * here.
+ */
+export async function getRoster(): Promise<Roster> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return seedRoster();
+  }
+
+  const supabase = await createClient();
+
+  const [locationsResult, availabilityResult, bookingsResult] = await Promise.all([
+    supabase.from("locations").select("*").order("sort_order"),
+    supabase
+      .from("session_availability")
+      .select("*")
+      .order("date")
+      .order("start_time"),
+    supabase.from("bookings").select("*").order("created_at", { ascending: false }),
+  ]);
+
+  if (locationsResult.error) throw new Error(locationsResult.error.message);
+  if (availabilityResult.error) throw new Error(availabilityResult.error.message);
+
+  const availability = (availabilityResult.data ?? []) as AvailabilityRow[];
+  const sessions = availability.map(toSession);
+
+  const seatsTaken: Record<string, number> = {};
+  for (const row of availability) seatsTaken[row.session_id] = row.seats_taken;
+
+  return {
+    locations: ((locationsResult.data ?? []) as LocationRow[]).map((row) =>
+      toLocation(row, sessions),
+    ),
+    sessions,
+    seatsTaken,
+    // A permissions error here just means "not an admin", which is the normal
+    // case on the public pages.
+    bookings: bookingsResult.error
+      ? []
+      : ((bookingsResult.data ?? []) as BookingRow[]).map(toBooking),
+    configured: true,
+  };
+}
