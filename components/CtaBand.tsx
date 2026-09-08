@@ -25,7 +25,7 @@ export function CtaBand() {
             people. Free to reschedule up to 24 hours before you arrive.
           </p>
           <Link
-            href="/book"
+            href="/book#booking"
             className="group mt-12 inline-flex items-center gap-3 rounded-full bg-ember-700 px-9 py-4 text-sm font-medium text-bone transition-colors hover:bg-ember-600"
           >
             Reserve Your Seat

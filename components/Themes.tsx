@@ -41,7 +41,7 @@ export function Themes() {
             Booking the whole trailer for a club, a hapū, a workplace or a birthday? Take all eight
             seats and the hour is yours to run however you like.{" "}
             <Link
-              href="/book"
+              href="/book#booking"
               className="inline-flex items-center gap-1 text-ink underline underline-offset-4 hover:text-stone"
             >
               See the roster

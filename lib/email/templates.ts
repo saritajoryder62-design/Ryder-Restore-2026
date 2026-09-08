@@ -1,5 +1,11 @@
 import "server-only";
-import { PRICE_PER_SEAT, type Booking, type SaunaLocation, type Session } from "@/lib/data";
+import {
+  ARRIVAL_NOTES,
+  PRICE_PER_SEAT,
+  type Booking,
+  type SaunaLocation,
+  type Session,
+} from "@/lib/data";
 import { endTime, formatDate, formatPrice, formatTime } from "@/lib/utils";
 
 /**
@@ -76,6 +82,29 @@ function button(href: string, label: string) {
     </table>`;
 }
 
+/** "Before you arrive" list — same wording as the confirmation screen. */
+function checklist(title: string, items: string[]) {
+  const rows = items
+    .map(
+      (item) => `
+        <tr>
+          <td style="padding:7px 12px 7px 0;font-family:${SANS};font-size:14px;line-height:1.5;color:${EMBER};vertical-align:top;">&bull;</td>
+          <td style="padding:7px 0;font-family:${SANS};font-size:14px;line-height:1.6;color:${INK};">${escape(item)}</td>
+        </tr>`,
+    )
+    .join("");
+
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:32px 0 0;background:${LINEN};border:1px solid ${CLAY};border-radius:16px;">
+      <tr>
+        <td style="padding:24px 26px;">
+          <p style="margin:0 0 10px;font-family:${SANS};font-size:11px;letter-spacing:0.16em;text-transform:uppercase;color:${STONE};">${escape(title)}</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>
+        </td>
+      </tr>
+    </table>`;
+}
+
 interface ShellOptions {
   eyebrow: string;
   heading: string;
@@ -84,10 +113,11 @@ interface ShellOptions {
   rows: [string, string][];
   cta?: { href: string; label: string };
   note?: string;
+  notes?: string[];
   preheader: string;
 }
 
-function shell({ eyebrow, heading, lede, reference, rows, cta, note, preheader }: ShellOptions) {
+function shell({ eyebrow, heading, lede, reference, rows, cta, note, notes, preheader }: ShellOptions) {
   return `<!doctype html>
 <html lang="en-NZ">
 <head>
@@ -130,6 +160,7 @@ function shell({ eyebrow, heading, lede, reference, rows, cta, note, preheader }
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               ${detailRows(rows)}
             </table>
+            ${notes?.length ? checklist("Before you arrive", notes) : ""}
             ${cta ? button(cta.href, cta.label) : ""}
             ${
               note
@@ -196,8 +227,9 @@ export function guestConfirmation(context: BookingEmailContext): Email {
       lede: "Eight seats, one hour, one fire. Show this reference when you arrive.",
       reference: booking.reference,
       rows: baseRows(context),
+      notes: ARRIVAL_NOTES,
       cta: { href: url, label: "Reschedule or cancel" },
-      note: "Plans change — you can move or cancel this booking yourself up until the session runs. Arrive five minutes early so we can start the hour on time.",
+      note: "Plans change — you can move or cancel this booking yourself up until the session runs.",
     }),
     text: plain([
       `You're on the bench, ${booking.name.split(" ")[0]}.`,
@@ -209,12 +241,15 @@ export function guestConfirmation(context: BookingEmailContext): Email {
       `Seats:     ${booking.seats}`,
       `Total:     ${formatPrice(booking.seats * PRICE_PER_SEAT)}`,
       "",
+      "Before you arrive:",
+      ...ARRIVAL_NOTES.map((note) => `  - ${note}`),
+      "",
       `Reschedule or cancel: ${url}`,
     ]),
   };
 }
 
-export function guestCancellation(context: BookingEmailContext): Email {
+export function guestCancellation(context: BookingEmailContext, refunded = false): Email {
   const { booking, session, location } = context;
 
   return {
@@ -227,13 +262,18 @@ export function guestCancellation(context: BookingEmailContext): Email {
       reference: booking.reference,
       rows: baseRows(context),
       cta: { href: `${siteUrl()}/book`, label: "Book another session" },
-      note: "This booking no longer holds a seat. Book again whenever it suits.",
+      note: refunded
+        ? "Your payment has been refunded in full. It usually lands back on your card within five to ten working days."
+        : "This booking was cancelled inside 24 hours of the session, so the payment has not been refunded automatically. Reply to this email if you would like us to take another look.",
     }),
     text: plain([
       "That seat is released.",
       "",
       `Cancelled booking: ${booking.reference}`,
       `Was: ${location.name}, ${when(session)}`,
+      refunded
+        ? "Refunded in full — allow five to ten working days."
+        : "Cancelled inside 24 hours, so no automatic refund.",
       "",
       `Book again: ${siteUrl()}/book`,
     ]),
@@ -305,7 +345,7 @@ export function ownerNewBooking(context: BookingEmailContext): Email {
   };
 }
 
-export function ownerCancellation(context: BookingEmailContext): Email {
+export function ownerCancellation(context: BookingEmailContext, refunded = false): Email {
   const { booking, session, location } = context;
 
   return {
@@ -315,7 +355,10 @@ export function ownerCancellation(context: BookingEmailContext): Email {
       eyebrow: "Booking cancelled",
       heading: `${booking.seats} seat${booking.seats === 1 ? "" : "s"} back on the bench.`,
       lede: `${booking.name} cancelled. The seats are open again.`,
-      rows: ownerRows(context),
+      rows: [
+        ...ownerRows(context),
+        ["Refund", refunded ? "Refunded automatically (over 24h notice)" : "Not refunded — inside 24 hours, your call"],
+      ],
       cta: { href: `${siteUrl()}/admin`, label: "Open the dashboard" },
     }),
     text: plain([

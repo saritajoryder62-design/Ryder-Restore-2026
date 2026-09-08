@@ -200,26 +200,44 @@ for (const [fn, args] of [
 }
 
 // 8 ------------------------------------------------------------------ mailer
-const resendKey = env.RESEND_API_KEY;
-if (!resendKey) {
-  record(FAIL, "Resend API key set", "RESEND_API_KEY is missing from .env / .env.local");
-} else {
-  // A send-only key is rejected here on purpose; that 401 still proves the key
-  // is real, whereas an invalid key answers differently.
+// SMTP is the active transport; Resend is only a fallback.
+if (env.SMTP_USER && env.SMTP_PASS) {
+  const placeholder = /PASTE|your16char|APP_PASSWORD/i.test(env.SMTP_PASS);
+  if (placeholder) {
+    record(FAIL, "SMTP password set", "SMTP_PASS is still the placeholder — paste a real Gmail app password");
+  } else {
+    // Log in for real: a bad app password fails here, not at the first booking.
+    const nodemailer = (await import("nodemailer")).default;
+    const port = Number(env.SMTP_PORT ?? 465);
+    try {
+      await nodemailer
+        .createTransport({
+          host: env.SMTP_HOST ?? "smtp.gmail.com",
+          port,
+          secure: port === 465,
+          auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
+        })
+        .verify();
+      record(PASS, "SMTP login accepted", `${env.SMTP_USER} on ${env.SMTP_HOST ?? "smtp.gmail.com"}:${port}`);
+    } catch (cause) {
+      record(FAIL, "SMTP login accepted", String(cause?.message ?? cause).slice(0, 200));
+    }
+  }
+} else if (env.RESEND_API_KEY) {
   const response = await fetch("https://api.resend.com/domains", {
-    headers: { Authorization: `Bearer ${resendKey}` },
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}` },
   });
   const body = await response.text();
   const valid = response.ok || body.includes("restricted_api_key");
   record(
     valid ? PASS : FAIL,
-    "Resend API key accepted",
+    "Resend API key accepted (fallback transport)",
     valid
-      ? response.ok
-        ? "full-access key"
-        : "send-only key (expected)"
+      ? "key works, but only delivers to the Resend account holder until a domain is verified"
       : `HTTP ${response.status} ${body.slice(0, 140)}`,
   );
+} else {
+  record(FAIL, "Mail transport configured", "set SMTP_USER and SMTP_PASS — see .env.example");
 }
 
 record(
@@ -236,6 +254,79 @@ record(
   env.NEXT_PUBLIC_SITE_URL ? PASS : FAIL,
   "NEXT_PUBLIC_SITE_URL set (links in emails)",
   env.NEXT_PUBLIC_SITE_URL ?? "add NEXT_PUBLIC_SITE_URL — manage links will point at localhost",
+);
+
+// 9 ------------------------------------------------------------------ stripe
+for (const [fn, args] of [
+  ["hold_seats", { p_session_id: "__connection_check__", p_name: "Check Script", p_email: "check@example.com", p_phone: "0211234567", p_seats: 1 }],
+]) {
+  const response = await fetch(`${url}/rest/v1/rpc/${fn}`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(args),
+  });
+  const text = await response.text();
+  const wired = text.includes("SESSION_NOT_FOUND");
+  record(
+    wired ? PASS : FAIL,
+    `Function public.${fn}() callable by anon`,
+    wired ? "rejected an unknown session, as expected" : `HTTP ${response.status} ${text.slice(0, 140)} — run supabase/payments.sql`,
+  );
+}
+
+// confirm_payment must NOT be reachable with the public key, or anyone could
+// mark their own booking paid without paying.
+{
+  const response = await fetch(`${url}/rest/v1/rpc/confirm_payment`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_stripe_session_id: "cs_probe", p_payment_intent: "pi_probe", p_amount_cents: 1 }),
+  });
+  const text = await response.text();
+  const locked = response.status === 401 || response.status === 403 || text.includes("permission denied");
+  const missing = text.includes("Could not find the function");
+  record(
+    missing ? FAIL : locked ? PASS : FAIL,
+    "confirm_payment() is NOT callable by anon",
+    missing
+      ? "function missing — run supabase/payments.sql"
+      : locked
+        ? "anon is refused, as it must be"
+        : `anon reached it (HTTP ${response.status}) — re-run the privileges block of payments.sql`,
+  );
+}
+
+const stripeKey = env.STRIPE_SECRET_KEY;
+if (!stripeKey || stripeKey.includes("PASTE")) {
+  record(FAIL, "Stripe secret key set", "STRIPE_SECRET_KEY missing or still a placeholder");
+} else {
+  const response = await fetch("https://api.stripe.com/v1/balance", {
+    headers: { Authorization: `Bearer ${stripeKey}` },
+  });
+  const body = await response.json().catch(() => null);
+  record(
+    response.ok ? PASS : FAIL,
+    "Stripe secret key accepted",
+    response.ok
+      ? `${stripeKey.startsWith("sk_test") ? "TEST mode" : "LIVE mode"} · key works`
+      : body?.error?.message ?? `HTTP ${response.status}`,
+  );
+}
+
+record(
+  env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_WEBHOOK_SECRET.includes("PASTE") ? PASS : FAIL,
+  "Stripe webhook secret set",
+  env.STRIPE_WEBHOOK_SECRET && !env.STRIPE_WEBHOOK_SECRET.includes("PASTE")
+    ? "set"
+    : "STRIPE_WEBHOOK_SECRET missing — run `stripe listen --forward-to localhost:3001/api/stripe/webhook`",
+);
+
+record(
+  env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_SERVICE_ROLE_KEY.includes("PASTE") ? PASS : FAIL,
+  "Supabase service role key set (webhook writes)",
+  env.SUPABASE_SERVICE_ROLE_KEY && !env.SUPABASE_SERVICE_ROLE_KEY.includes("PASTE")
+    ? "set"
+    : "SUPABASE_SERVICE_ROLE_KEY missing — the webhook cannot confirm payments without it",
 );
 
 // 9 --------------------------------------------------------------- seed data

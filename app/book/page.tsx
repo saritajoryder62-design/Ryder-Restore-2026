@@ -47,7 +47,8 @@ export default function BookPage() {
         </div>
       </section>
 
-      <div className="py-16 md:py-20">
+      {/* Every "Book" link lands here rather than at the top of the hero. */}
+      <div id="booking" className="scroll-mt-24 py-16 md:py-20">
         <Suspense
           fallback={
             <div className="shell py-24 text-sm text-stone" role="status">

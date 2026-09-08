@@ -67,7 +67,7 @@ export function Locations() {
                       {sessions.map((session) => (
                         <li key={session.id}>
                           <Link
-                            href={`/book?location=${location.id}&session=${session.id}`}
+                            href={`/book?session=${session.id}#booking`}
                             className="flex items-center justify-between gap-4 rounded-xl px-3 py-3 -mx-3 transition-colors hover:bg-linen"
                           >
                             <span className="text-sm text-ink">
@@ -86,7 +86,7 @@ export function Locations() {
                     </ul>
 
                     <Link
-                      href={`/book?location=${location.id}`}
+                      href={`/book#booking`}
                       className="mt-8 inline-flex w-fit items-center gap-2.5 rounded-full border border-ember-700 px-6 py-3 text-sm font-medium text-ink transition-colors hover:bg-ember-700 hover:text-bone"
                     >
                       All {location.dates.length} dates

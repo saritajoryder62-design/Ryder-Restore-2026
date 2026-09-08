@@ -19,7 +19,7 @@ export function Footer({ locations }: { locations: SaunaLocation[] }) {
             eight seats, one fire.
           </p>
           <Link
-            href="/book"
+            href="/book#booking"
             className="mt-8 inline-flex rounded-full bg-ember-700 px-6 py-3 text-sm font-medium text-bone transition-colors hover:bg-ember-600"
           >
             Book Session
@@ -32,7 +32,7 @@ export function Footer({ locations }: { locations: SaunaLocation[] }) {
             {locations.map((location) => (
               <li key={location.id}>
                 <Link
-                  href={`/book?location=${location.id}`}
+                  href="/book#booking"
                   className="inline-block py-1 text-bone transition-colors hover:text-clay"
                 >
                   {location.name}

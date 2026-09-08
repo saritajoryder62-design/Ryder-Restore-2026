@@ -73,7 +73,7 @@ export function Hero() {
           className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5 md:mt-11"
         >
           <Link
-            href="/book"
+            href="/book#booking"
             className="group inline-flex items-center gap-3 rounded-full bg-ember-700 px-8 py-4 text-sm font-medium text-bone transition-colors hover:bg-ember-600"
           >
             Reserve Your Seat

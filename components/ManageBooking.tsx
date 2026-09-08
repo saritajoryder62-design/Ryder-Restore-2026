@@ -54,9 +54,22 @@ export function ManageBooking() {
     void lookup(linkedReference, linkedEmail);
   }, [linkedReference, linkedEmail, lookup]);
 
-  const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  // The booking page publishes a week at a time; moves stay inside that window.
+  const { today, lastDay } = useMemo(() => {
+    const iso = (date: Date) =>
+      [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+      ].join("-");
 
-  /** Open future sessions with room for this booking's seats. */
+    const now = new Date();
+    const end = new Date(now);
+    end.setDate(now.getDate() + 6);
+    return { today: iso(now), lastDay: iso(end) };
+  }, []);
+
+  /** Open sessions in the week ahead with room for this booking's seats. */
   const options = useMemo(() => {
     if (!booking) return [];
     return sessions
@@ -64,11 +77,12 @@ export function ManageBooking() {
         (session) =>
           session.status === "open" &&
           session.date >= today &&
+          session.date <= lastDay &&
           session.id !== booking.sessionId &&
           seatsLeft(session.id) >= booking.seats,
       )
       .sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`));
-  }, [booking, sessions, seatsLeft, today]);
+  }, [booking, sessions, seatsLeft, today, lastDay]);
 
   async function onLookup(event: React.FormEvent) {
     event.preventDefault();
@@ -307,7 +321,7 @@ export function ManageBooking() {
             ) : (
               <p className="mt-9 border-t border-clay pt-8 text-sm leading-relaxed text-stone">
                 This booking is {booking.status} and no longer holds a seat.{" "}
-                <Link href="/book" className="text-ember-700 underline underline-offset-4">
+                <Link href="/book#booking" className="text-ember-700 underline underline-offset-4">
                   Book another session
                 </Link>
                 .

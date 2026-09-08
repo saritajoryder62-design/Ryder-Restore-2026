@@ -2,7 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type { Booking, SaunaLocation, Session } from "@/lib/data";
 import type { LocationRow, SessionRow } from "@/lib/supabase/types";
-import { mailerConfigured, ownerEmail, sendMail } from "@/lib/email/resend";
+import { mailerConfigured, ownerEmail, sendMail } from "@/lib/email/mailer";
 import {
   guestCancellation,
   guestConfirmation,
@@ -75,10 +75,15 @@ async function deliver(label: string, to: string, email: Email, replyTo?: string
 
 type Kind = "booked" | "cancelled";
 
+interface Options {
+  /** Cancellations only: whether the card payment was refunded. */
+  refunded?: boolean;
+}
+
 /** Guest confirmation plus the owner's copy. */
-async function both(booking: Booking, kind: Kind) {
+async function both(booking: Booking, kind: Kind, options: Options = {}) {
   if (!mailerConfigured()) {
-    console.warn("[mail] RESEND_API_KEY is not set — skipping", kind, booking.reference);
+    console.warn("[mail] no transport configured — skipping", kind, booking.reference);
     return;
   }
 
@@ -91,8 +96,10 @@ async function both(booking: Booking, kind: Kind) {
   const ctx: BookingEmailContext = { booking, ...resolved };
   const owner = ownerEmail();
 
-  const guestMail = kind === "booked" ? guestConfirmation(ctx) : guestCancellation(ctx);
-  const ownerMail = kind === "booked" ? ownerNewBooking(ctx) : ownerCancellation(ctx);
+  const guestMail =
+    kind === "booked" ? guestConfirmation(ctx) : guestCancellation(ctx, options.refunded);
+  const ownerMail =
+    kind === "booked" ? ownerNewBooking(ctx) : ownerCancellation(ctx, options.refunded);
 
   await Promise.all([
     deliver(`guest ${kind}`, booking.email, guestMail),
@@ -105,13 +112,13 @@ export async function sendBookingConfirmed(booking: Booking) {
   await both(booking, "booked");
 }
 
-export async function sendBookingCancelled(booking: Booking) {
-  await both(booking, "cancelled");
+export async function sendBookingCancelled(booking: Booking, options: Options = {}) {
+  await both(booking, "cancelled", options);
 }
 
 export async function sendBookingRescheduled(booking: Booking, previousSessionId: string) {
   if (!mailerConfigured()) {
-    console.warn("[mail] RESEND_API_KEY is not set — skipping reschedule", booking.reference);
+    console.warn("[mail] no transport configured — skipping reschedule", booking.reference);
     return;
   }
 
