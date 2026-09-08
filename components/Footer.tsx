@@ -81,6 +81,11 @@ export function Footer({ locations }: { locations: SaunaLocation[] }) {
               </Link>
             </li>
             <li>
+              <Link href="/manage" className="inline-block py-1 text-bone transition-colors hover:text-clay">
+                Manage a booking
+              </Link>
+            </li>
+            <li>
               <Link href="/admin" className="inline-block py-1 text-bone transition-colors hover:text-clay">
                 Admin portal
               </Link>

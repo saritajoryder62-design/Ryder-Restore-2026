@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { supabaseConfigured, supabaseEnv } from "@/lib/supabase/env";
 
 /**
  * Refreshes the Supabase auth cookie on every request and keeps /admin behind
@@ -9,9 +10,8 @@ import { createServerClient } from "@supabase/ssr";
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return response;
+  if (!supabaseConfigured()) return response;
+  const { url, key } = supabaseEnv();
 
   const supabase = createServerClient(url, key, {
     cookies: {

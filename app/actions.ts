@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { SEATS_PER_SESSION, type Booking, type LocationId, type Session } from "@/lib/data";
 import type { BookingRow } from "@/lib/supabase/types";
+import {
+  sendBookingCancelled,
+  sendBookingConfirmed,
+  sendBookingRescheduled,
+} from "@/lib/email/notify";
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -15,6 +20,26 @@ function refreshRoster() {
   revalidatePath("/");
   revalidatePath("/book");
   revalidatePath("/admin");
+  revalidatePath("/manage");
+}
+
+/** BookingRow (snake_case, from Postgres) -> Booking (what the UI holds). */
+function toBooking(row: BookingRow): Booking {
+  return {
+    id: row.id,
+    sessionId: row.session_id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    seats: row.seats,
+    status: row.status,
+    reference: row.reference,
+  };
+}
+
+/** The RPCs return a single row; PostgREST sometimes wraps it in an array. */
+function firstRow(data: unknown): BookingRow | null {
+  return (Array.isArray(data) ? data[0] : data) as BookingRow | null;
 }
 
 /** Turn the exceptions raised by book_seats() into something a guest can read. */
@@ -25,6 +50,11 @@ function bookingError(message: string) {
   if (message.includes("SESSION_CLOSED")) return "That session has been closed.";
   if (message.includes("SESSION_PAST")) return "That session has already run.";
   if (message.includes("SESSION_NOT_FOUND")) return "That session is no longer on the roster.";
+  // PGRST202 / PGRST205: the function or its tables are not in the database, so
+  // schema.sql has not been run against this project.
+  if (message.includes("Could not find the function") || message.includes("schema cache")) {
+    return "Bookings are not switched on yet. Run supabase/schema.sql and seed.sql, then try again.";
+  }
   return "We could not save that booking. Try again in a moment.";
 }
 
@@ -56,26 +86,147 @@ export async function bookSeats(input: {
     p_seats: seats,
   });
 
-  if (error) return { ok: false, error: bookingError(error.message) };
+  if (error) {
+    // The guest gets a tidy sentence; the server log gets the real reason, so a
+    // failed booking is never silent on both ends at once.
+    console.error("book_seats failed:", error.code, error.message, error.details ?? "");
+    return { ok: false, error: bookingError(error.message) };
+  }
 
-  const row = (Array.isArray(data) ? data[0] : data) as BookingRow | null;
-  if (!row) return { ok: false, error: "We could not save that booking. Try again in a moment." };
+  const row = firstRow(data);
+  if (!row) {
+    console.error("book_seats returned no row for session", input.sessionId);
+    return { ok: false, error: "We could not save that booking. Try again in a moment." };
+  }
 
+  const booking = toBooking(row);
+
+  // The seat is already reserved, so mail failures are logged, never surfaced.
+  await sendBookingConfirmed(booking);
   refreshRoster();
 
-  return {
-    ok: true,
-    data: {
-      id: row.id,
-      sessionId: row.session_id,
-      name: row.name,
-      email: row.email,
-      phone: row.phone,
-      seats: row.seats,
-      status: row.status,
-      reference: row.reference,
-    },
-  };
+  return { ok: true, data: booking };
+}
+
+// ------------------------------------------------------- guest self-service
+// A reference plus the email it was booked with is the only key a guest holds.
+// Both are checked inside the security-definer functions, not here.
+
+/** Shared wording for the manage-booking functions. */
+function manageError(message: string) {
+  if (message.includes("BOOKING_NOT_FOUND")) {
+    return "No booking matches that reference and email.";
+  }
+  if (message.includes("ALREADY_CANCELLED")) return "That booking is already cancelled.";
+  if (message.includes("ALREADY_REFUNDED")) return "That booking has been refunded already.";
+  if (message.includes("NOT_CONFIRMED")) return "That booking is no longer active.";
+  if (message.includes("SAME_SESSION")) return "That is the session you are already on.";
+  if (message.includes("NOT_ENOUGH_SEATS")) {
+    return "Not enough seats left on that session. Pick another slot.";
+  }
+  if (message.includes("SESSION_CLOSED")) return "That session has been closed.";
+  if (message.includes("SESSION_PAST")) return "That session has already run.";
+  if (message.includes("SESSION_NOT_FOUND")) return "That session is no longer on the roster.";
+  if (message.includes("Could not find the function") || message.includes("schema cache")) {
+    return "Booking management is not switched on yet. Run supabase/schema.sql, then try again.";
+  }
+  return "We could not change that booking. Try again in a moment.";
+}
+
+function credentials(reference: string, email: string) {
+  return { reference: reference?.trim().toUpperCase() ?? "", email: email?.trim().toLowerCase() ?? "" };
+}
+
+/** Look a booking up so the guest can see it before changing anything. */
+export async function findBooking(
+  reference: string,
+  email: string,
+): Promise<ActionResult<Booking>> {
+  const input = credentials(reference, email);
+  if (!input.reference) return { ok: false, error: "Enter your booking reference." };
+  if (!EMAIL_RE.test(input.email)) return { ok: false, error: "Enter the email you booked with." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("find_booking", {
+    p_reference: input.reference,
+    p_email: input.email,
+  });
+
+  if (error) {
+    console.error("find_booking failed:", error.code, error.message);
+    return { ok: false, error: manageError(error.message) };
+  }
+
+  const row = firstRow(data);
+  if (!row) return { ok: false, error: "No booking matches that reference and email." };
+
+  return { ok: true, data: toBooking(row) };
+}
+
+export async function cancelBooking(
+  reference: string,
+  email: string,
+): Promise<ActionResult<Booking>> {
+  const input = credentials(reference, email);
+  if (!input.reference) return { ok: false, error: "Enter your booking reference." };
+  if (!EMAIL_RE.test(input.email)) return { ok: false, error: "Enter the email you booked with." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("cancel_booking", {
+    p_reference: input.reference,
+    p_email: input.email,
+  });
+
+  if (error) {
+    console.error("cancel_booking failed:", error.code, error.message);
+    return { ok: false, error: manageError(error.message) };
+  }
+
+  const row = firstRow(data);
+  if (!row) return { ok: false, error: "We could not cancel that booking. Try again in a moment." };
+
+  const booking = toBooking(row);
+  await sendBookingCancelled(booking);
+  refreshRoster();
+
+  return { ok: true, data: booking };
+}
+
+export async function rescheduleBooking(
+  reference: string,
+  email: string,
+  newSessionId: string,
+): Promise<ActionResult<Booking>> {
+  const input = credentials(reference, email);
+  if (!input.reference) return { ok: false, error: "Enter your booking reference." };
+  if (!EMAIL_RE.test(input.email)) return { ok: false, error: "Enter the email you booked with." };
+  if (!newSessionId) return { ok: false, error: "Pick the session you want to move to." };
+
+  const supabase = await createClient();
+
+  // Captured before the move, so the emails can name the slot being left.
+  const previous = await findBooking(input.reference, input.email);
+  if (!previous.ok) return previous;
+
+  const { data, error } = await supabase.rpc("reschedule_booking", {
+    p_reference: input.reference,
+    p_email: input.email,
+    p_new_session_id: newSessionId,
+  });
+
+  if (error) {
+    console.error("reschedule_booking failed:", error.code, error.message);
+    return { ok: false, error: manageError(error.message) };
+  }
+
+  const row = firstRow(data);
+  if (!row) return { ok: false, error: "We could not move that booking. Try again in a moment." };
+
+  const booking = toBooking(row);
+  await sendBookingRescheduled(booking, previous.data.sessionId);
+  refreshRoster();
+
+  return { ok: true, data: booking };
 }
 
 /** Admin-only below. RLS is the real gate; these checks just fail politely. */

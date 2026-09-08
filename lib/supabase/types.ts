@@ -37,7 +37,7 @@ export interface BookingRow {
   email: string;
   phone: string;
   seats: number;
-  status: "confirmed" | "refunded";
+  status: "confirmed" | "refunded" | "cancelled";
   reference: string;
   created_at: string;
 }

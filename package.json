@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "check:supabase": "node supabase/check.mjs",
+    "check:supabase:book": "node supabase/check.mjs --book"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.6",

@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { supabaseConfigured } from "@/lib/supabase/env";
 import {
   LOCATIONS,
   SEED_BOOKINGS,
@@ -88,9 +89,7 @@ function toLocation(row: LocationRow, sessions: Session[]): SaunaLocation {
  * here.
  */
 export async function getRoster(): Promise<Roster> {
-  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-    return seedRoster();
-  }
+  if (!supabaseConfigured()) return seedRoster();
 
   const supabase = await createClient();
 
@@ -104,8 +103,16 @@ export async function getRoster(): Promise<Roster> {
     supabase.from("bookings").select("*").order("created_at", { ascending: false }),
   ]);
 
-  if (locationsResult.error) throw new Error(locationsResult.error.message);
-  if (availabilityResult.error) throw new Error(availabilityResult.error.message);
+  // Credentials are set but the tables are not there yet — schema.sql has not
+  // been run. Show the seed roster rather than a runtime error page, the same
+  // as when Supabase is not configured at all.
+  if (locationsResult.error || availabilityResult.error) {
+    console.warn(
+      "Supabase roster query failed, falling back to seed data:",
+      (locationsResult.error ?? availabilityResult.error)?.message,
+    );
+    return seedRoster();
+  }
 
   const availability = (availabilityResult.data ?? []) as AvailabilityRow[];
   const sessions = availability.map(toSession);

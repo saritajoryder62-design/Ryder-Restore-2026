@@ -49,9 +49,16 @@ create index if not exists bookings_session_idx on public.bookings (session_id);
 
 -- ------------------------------------------------------------- availability
 -- Public-safe view: seat counts with no customer data in it.
+--
+-- Runs as the view owner rather than the caller (security_invoker = false).
+-- Anonymous visitors have no select policy on bookings, so an invoker-rights
+-- view would count zero booked seats for them and every session would look
+-- empty. Only the aggregate leaves the view, so no customer row is exposed.
 
-create or replace view public.session_availability
-with (security_invoker = true) as
+drop view if exists public.session_availability;
+
+create view public.session_availability
+with (security_invoker = false) as
 select
   s.id            as session_id,
   s.location_id,
@@ -67,6 +74,8 @@ select
 from public.sessions s
 left join public.bookings b on b.session_id = s.id
 group by s.id;
+
+grant select on public.session_availability to anon, authenticated;
 
 -- -------------------------------------------------------------- book_seats
 -- The only supported way to create a booking. Locks the session row, so two
@@ -187,3 +196,9 @@ create policy "bookings writable by admins"
   to authenticated
   using (true)
   with check (true);
+
+
+-- ------------------------------------------------------- guest self-service
+-- The reschedule and cancel functions live in supabase/manage.sql, and must
+-- be run as a separate script. The dashboard's auto-RLS helper rewrites any
+-- script containing 'create table' and corrupts those function bodies.

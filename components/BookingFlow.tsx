@@ -556,6 +556,12 @@ function Confirmation({ booking, onAgain }: { booking: Booking; onAgain: () => v
             Book another session
           </button>
           <Link
+            href={`/manage?reference=${encodeURIComponent(booking.reference)}&email=${encodeURIComponent(booking.email)}`}
+            className="text-sm text-stone underline decoration-clay underline-offset-8 transition-colors hover:text-ink hover:decoration-stone"
+          >
+            Reschedule or cancel
+          </Link>
+          <Link
             href="/"
             className="text-sm text-stone underline decoration-clay underline-offset-8 transition-colors hover:text-ink hover:decoration-stone"
           >
