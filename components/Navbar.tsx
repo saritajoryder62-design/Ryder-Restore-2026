@@ -98,7 +98,7 @@ export function Navbar() {
             </Link>
           ))}
           <Link
-            href="/book"
+            href="/book#booking"
             className={cn(
               "rounded-full border px-6 py-2.5 text-sm font-medium transition-colors",
               overHero
@@ -187,7 +187,7 @@ export function Navbar() {
               </div>
 
               <Link
-                href="/book"
+                href="/book#booking"
                 onClick={() => setOpen(false)}
                 className="mt-auto rounded-full bg-ember-700 px-6 py-4 text-center text-sm font-medium text-bone transition-colors hover:bg-ember-600"
               >

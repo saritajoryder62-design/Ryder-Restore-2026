@@ -37,7 +37,15 @@ export interface BookingRow {
   email: string;
   phone: string;
   seats: number;
-  status: "confirmed" | "refunded" | "cancelled";
+  status: "pending" | "confirmed" | "refunded" | "cancelled";
   reference: string;
   created_at: string;
+  /** Payment columns — null on bookings made before Stripe was switched on. */
+  stripe_session_id?: string | null;
+  stripe_payment_intent?: string | null;
+  amount_cents?: number | null;
+  paid_at?: string | null;
+  refunded_at?: string | null;
+  /** Only set while a booking is 'pending': when the seat hold lapses. */
+  expires_at?: string | null;
 }

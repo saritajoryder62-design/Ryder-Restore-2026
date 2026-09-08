@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { SEATS_PER_SESSION, type Booking, type LocationId, type Session } from "@/lib/data";
-import type { BookingRow } from "@/lib/supabase/types";
+import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
+import { HOLD_MINUTES, stripeConfigured } from "@/lib/stripe/client";
+import { createCheckoutSession, refundBookingPayment } from "@/lib/stripe/payments";
+import { formatDate, formatTime } from "@/lib/utils";
 import {
   sendBookingCancelled,
   sendBookingConfirmed,
@@ -51,13 +54,102 @@ function bookingError(message: string) {
   if (message.includes("SESSION_PAST")) return "That session has already run.";
   if (message.includes("SESSION_NOT_FOUND")) return "That session is no longer on the roster.";
   // PGRST202 / PGRST205: the function or its tables are not in the database, so
-  // schema.sql has not been run against this project.
+  // the SQL for that feature has not been run against this project. Name the
+  // right file — hold_seats ships in payments.sql, the rest in schema.sql.
+  if (message.includes("hold_seats")) {
+    return "Payments are not switched on yet. Run supabase/payments.sql in the Supabase SQL editor, then try again.";
+  }
   if (message.includes("Could not find the function") || message.includes("schema cache")) {
     return "Bookings are not switched on yet. Run supabase/schema.sql and seed.sql, then try again.";
   }
   return "We could not save that booking. Try again in a moment.";
 }
 
+/**
+ * Holds the seats and hands back a Stripe Checkout URL for the browser to go
+ * to. The booking exists as 'pending' from this moment, so the seats cannot be
+ * sold twice while the guest is typing a card number — the hold lapses on its
+ * own if they never finish.
+ */
+export async function startCheckout(input: {
+  sessionId: string;
+  name: string;
+  email: string;
+  phone: string;
+  seats: number;
+}): Promise<ActionResult<{ url: string; reference: string }>> {
+  const name = input.name?.trim() ?? "";
+  const email = input.email?.trim().toLowerCase() ?? "";
+  const phone = input.phone?.trim() ?? "";
+  const seats = Number(input.seats);
+
+  if (name.length < 2) return { ok: false, error: "Tell us who the booking is for." };
+  if (!EMAIL_RE.test(email)) return { ok: false, error: "We need a valid email for your receipt." };
+  if (phone.replace(/\D/g, "").length < 8) return { ok: false, error: "Add a contact number." };
+  if (!Number.isInteger(seats) || seats < 1 || seats > SEATS_PER_SESSION) {
+    return { ok: false, error: "Choose between 1 and 8 seats." };
+  }
+
+  if (!stripeConfigured()) {
+    return { ok: false, error: "Payments are not switched on yet. Try again shortly." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("hold_seats", {
+    p_session_id: input.sessionId,
+    p_name: name,
+    p_email: email,
+    p_phone: phone,
+    p_seats: seats,
+    p_hold_minutes: HOLD_MINUTES,
+  });
+
+  if (error) {
+    console.error("hold_seats failed:", error.code, error.message, error.details ?? "");
+    return { ok: false, error: bookingError(error.message) };
+  }
+
+  const held = firstRow(data);
+  if (!held) return { ok: false, error: "We could not hold those seats. Try again in a moment." };
+
+  const booking = toBooking(held);
+
+  // Labels for the Stripe line item, so the guest recognises what they are
+  // paying for on Stripe's page.
+  const { data: sessionRow } = await supabase
+    .from("sessions")
+    .select("*")
+    .eq("id", booking.sessionId)
+    .single();
+  const { data: locationRow } = sessionRow
+    ? await supabase
+        .from("locations")
+        .select("*")
+        .eq("id", (sessionRow as SessionRow).location_id)
+        .single()
+    : { data: null };
+
+  const row = sessionRow as SessionRow | null;
+  const label = row
+    ? `${formatDate(row.date, { long: true })}, ${formatTime(String(row.start_time).slice(0, 5))}`
+    : "Sauna session";
+
+  try {
+    const checkout = await createCheckoutSession({
+      booking,
+      sessionLabel: label,
+      locationName: (locationRow as LocationRow | null)?.name ?? "Ryder Restore",
+    });
+
+    refreshRoster();
+    return { ok: true, data: { url: checkout.url, reference: booking.reference } };
+  } catch (cause) {
+    console.error("stripe checkout failed:", cause);
+    return { ok: false, error: "We could not open the payment page. Try again in a moment." };
+  }
+}
+
+/** Direct booking with no payment — used by the admin path, not the website. */
 export async function bookSeats(input: {
   sessionId: string;
   name: string;
@@ -186,10 +278,45 @@ export async function cancelBooking(
   if (!row) return { ok: false, error: "We could not cancel that booking. Try again in a moment." };
 
   const booking = toBooking(row);
-  await sendBookingCancelled(booking);
+
+  // Refund only outside the 24-hour window. Inside it the seat is released but
+  // the money stays, and the owner's cancellation email is the prompt to decide
+  // whether to give it back anyway.
+  let refunded = false;
+  if (await isMoreThanADayAway(booking.sessionId)) {
+    try {
+      refunded = await refundBookingPayment(booking.reference);
+    } catch (cause) {
+      // The cancellation itself already succeeded; a refund that fails is a
+      // money problem for a human to sort out, not a reason to fail the action.
+      console.error("refund failed for", booking.reference, cause);
+    }
+  }
+
+  await sendBookingCancelled(booking, { refunded });
   refreshRoster();
 
   return { ok: true, data: booking };
+}
+
+/** True when the session starts more than 24 hours from now. */
+async function isMoreThanADayAway(sessionId: string) {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("sessions")
+    .select("date, start_time")
+    .eq("id", sessionId)
+    .single();
+
+  if (!data) return false;
+
+  const row = data as Pick<SessionRow, "date" | "start_time">;
+  // Sessions are scheduled in New Zealand time; +12:00 is close enough for a
+  // cutoff measured in whole hours, and errs towards refunding.
+  const startsAt = Date.parse(`${row.date}T${String(row.start_time).slice(0, 8)}+12:00`);
+  if (Number.isNaN(startsAt)) return false;
+
+  return startsAt - Date.now() > 24 * 60 * 60 * 1000;
 }
 
 export async function rescheduleBooking(
@@ -243,6 +370,31 @@ export async function refundBooking(bookingId: string): Promise<ActionResult<nul
   const supabase = await requireAdmin();
   if (!supabase) return { ok: false, error: "Sign in to change bookings." };
 
+  // Find the reference first: refunding real money needs the Stripe payment
+  // intent, which is keyed off the booking, not the row id.
+  const { data: existing } = await supabase
+    .from("bookings")
+    .select("reference")
+    .eq("id", bookingId)
+    .single();
+
+  const reference = (existing as { reference?: string } | null)?.reference;
+
+  if (reference && stripeConfigured()) {
+    try {
+      const refunded = await refundBookingPayment(reference);
+      // mark_refunded already set the status when money actually moved.
+      if (refunded) {
+        refreshRoster();
+        return { ok: true, data: null };
+      }
+    } catch (cause) {
+      console.error("stripe refund failed for", reference, cause);
+      return { ok: false, error: "Stripe refused that refund. Check the Stripe dashboard." };
+    }
+  }
+
+  // Nothing was paid through Stripe, so this is bookkeeping only.
   const { error } = await supabase
     .from("bookings")
     .update({ status: "refunded" })

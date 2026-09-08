@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<title>Ryder Restore — Build Status</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+
+  :root {
+    --ink: #0f0c0a;
+    --bone: #ffffff;
+    --clay: #ddd0be;
+    --stone: #6b5f55;
+    --ember: #a9481a;
+    --moss: #4f6349;
+    --amber: #9a6520;
+    --alarm: #96271f;
+    --wash: #f6f1ea;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bone);
+    color: var(--ink);
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    font-size: 10.2pt;
+    line-height: 1.55;
+  }
+
+  h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  h1 { font-size: 21pt; letter-spacing: -0.02em; }
+  h2 { font-size: 13pt; margin-top: 20px; }
+  h3 { font-size: 10.5pt; margin-top: 14px; }
+  p { margin: 8px 0; }
+
+  code, .mono {
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 9pt;
+  }
+  code { background: var(--wash); padding: 1px 4px; border-radius: 3px; }
+
+  .eyebrow {
+    font-size: 7.6pt;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--stone);
+  }
+
+  header {
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 12px;
+  }
+  .lede { color: var(--stone); margin-top: 6px; max-width: 62em; }
+
+  /* ---- subsystem status strip ---- */
+  .status {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .tile {
+    border: 1px solid var(--clay);
+    border-top: 3px solid var(--stone);
+    padding: 9px 10px;
+  }
+  .tile.ok { border-top-color: var(--moss); }
+  .tile.wait { border-top-color: var(--amber); }
+  .tile.none { border-top-color: var(--clay); }
+  .tile b { display: block; font-size: 10.5pt; }
+  .tile span { display: block; font-size: 8.4pt; color: var(--stone); margin-top: 2px; }
+  .state { font-size: 8pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+  .state.ok { color: var(--moss); }
+  .state.wait { color: var(--amber); }
+  .state.none { color: var(--stone); }
+
+  /* ---- ordered next steps ---- */
+  ol.steps { margin: 10px 0 0; padding: 0; list-style: none; counter-reset: step; }
+  ol.steps > li {
+    counter-increment: step;
+    position: relative;
+    padding: 10px 0 10px 34px;
+    border-top: 1px solid var(--clay);
+    break-inside: avoid;
+  }
+  ol.steps > li::before {
+    content: counter(step);
+    position: absolute;
+    left: 0; top: 10px;
+    width: 22px; height: 22px;
+    display: grid; place-items: center;
+    background: var(--ember);
+    color: #fff;
+    font-size: 8.5pt;
+    font-weight: 700;
+    border-radius: 50%;
+  }
+  ol.steps b { font-size: 10.6pt; }
+
+  pre {
+    background: var(--wash);
+    border-left: 3px solid var(--clay);
+    padding: 9px 11px;
+    margin: 8px 0;
+    font-family: "Consolas", "Courier New", monospace;
+    font-size: 8.4pt;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+    break-inside: avoid;
+  }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 9.2pt; }
+  th, td { text-align: left; padding: 5px 8px 5px 0; border-bottom: 1px solid var(--clay); vertical-align: top; }
+  th { font-size: 7.8pt; text-transform: uppercase; letter-spacing: 0.09em; color: var(--stone); font-weight: 600; }
+
+  ul.plain { margin: 6px 0; padding-left: 17px; }
+  ul.plain li { margin: 3px 0; }
+
+  .done li::marker { color: var(--moss); }
+
+  .note {
+    border: 1px solid var(--clay);
+    border-left: 3px solid var(--alarm);
+    background: var(--wash);
+    padding: 9px 12px;
+    margin: 10px 0;
+    break-inside: avoid;
+  }
+  .note b { color: var(--alarm); }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; }
+
+  footer {
+    margin-top: 22px;
+    padding-top: 10px;
+    border-top: 1px solid var(--clay);
+    font-size: 8.4pt;
+    color: var(--stone);
+  }
+  .break { break-before: page; }
+</style>
+</head>
+<body>
+
+<header>
+  <p class="eyebrow">Ryder Restore · Build status</p>
+  <h1>Where the project is, and what's left</h1>
+  <p class="lede">
+    Booking, email and guest self-service are live against Supabase. Stripe is fully coded but
+    switched off, waiting on three items only you can supply. Checklist currently reads
+    <strong>16 of 20 passing</strong>.
+  </p>
+</header>
+
+<div class="status">
+  <div class="tile ok">
+    <span class="state ok">Live</span>
+    <b>Database</b>
+    <span>Schema, RLS, 5 functions</span>
+  </div>
+  <div class="tile ok">
+    <span class="state ok">Live</span>
+    <b>Email</b>
+    <span>Gmail SMTP, delivering</span>
+  </div>
+  <div class="tile wait">
+    <span class="state wait">Blocked</span>
+    <b>Payments</b>
+    <span>Code done, 3 items needed</span>
+  </div>
+  <div class="tile none">
+    <span class="state none">Not started</span>
+    <b>Production</b>
+    <span>Vercel env not set</span>
+  </div>
+</div>
+
+<h2>Do next — Stripe and Supabase</h2>
+<p style="margin-top:4px;color:var(--stone)">
+  In this order. Steps 1–3 take about ten minutes and get you a working test payment.
+  The Stripe CLI is <em>not</em> needed yet.
+</p>
+
+<ol class="steps">
+  <li>
+    <b>Close the permissions hole in Supabase</b>
+    <p style="margin:4px 0">
+      Supabase grants <code>EXECUTE</code> on new functions to <code>anon</code> by default, so
+      <code>confirm_payment</code> is currently reachable with the public key — meaning a booking
+      could be marked paid without paying. Paste this whole block into a new Supabase SQL editor
+      query and Run.
+    </p>
+<pre>revoke all on function public.hold_seats(text, text, text, text, int, int)
+  from public, anon, authenticated;
+revoke all on function public.attach_checkout(text, text, int)
+  from public, anon, authenticated;
+revoke all on function public.confirm_payment(text, text, int)
+  from public, anon, authenticated;
+revoke all on function public.mark_refunded(text)
+  from public, anon, authenticated;
+
+grant execute on function public.hold_seats(text, text, text, text, int, int)
+  to anon, authenticated;
+grant execute on function public.attach_checkout(text, text, int) to service_role;
+grant execute on function public.confirm_payment(text, text, int) to service_role;
+grant execute on function public.mark_refunded(text) to service_role, authenticated;
+
+notify pgrst, 'reload schema';</pre>
+  </li>
+
+  <li>
+    <b>Stripe secret key</b>
+    <p style="margin:4px 0">
+      Go to <span class="mono">dashboard.stripe.com/test/apikeys</span> with <strong>Test mode</strong>
+      on. Reveal the <strong>Secret key</strong>. Open <code>.env</code> and replace the placeholder
+      on that line so it reads:
+    </p>
+<pre>STRIPE_SECRET_KEY=sk_test_51...</pre>
+  </li>
+
+  <li>
+    <b>Supabase service role key</b>
+    <p style="margin:4px 0">
+      Supabase → Project Settings → API keys → <strong>service_role</strong> → Reveal → copy.
+      Same <code>.env</code> file:
+    </p>
+<pre>SUPABASE_SERVICE_ROLE_KEY=eyJhbG...</pre>
+    <p style="margin:4px 0">
+      This is a full-admin credential that bypasses every security rule. Server-only. Never put it
+      in a <code>NEXT_PUBLIC_</code> variable and never paste it into a chat.
+    </p>
+  </li>
+
+  <li>
+    <b>Verify and take a test payment</b>
+<pre>npm run check:supabase     # expect 19 passing, 1 optional
+npm run dev                # restart: .env is read at boot</pre>
+    <p style="margin:4px 0">
+      Then book a seat using Stripe's test card <code>4242 4242 4242 4242</code>, any future expiry,
+      any CVC. No real money moves in test mode. You should land on the confirmation page and
+      receive two emails — the guest confirmation and your owner copy.
+    </p>
+  </li>
+</ol>
+
+<div class="note">
+  <b>Only remaining check that can stay red:</b> <code>STRIPE_WEBHOOK_SECRET</code>. The confirmation
+  page verifies the payment with Stripe directly, so local testing works without it. You need it
+  before taking real money — it's the backstop for when a customer closes the tab mid-redirect.
+</div>
+
+<div class="break"></div>
+
+<h2>What's already done</h2>
+
+<div class="cols">
+  <div>
+    <h3>Database — Supabase</h3>
+    <ul class="plain done">
+      <li>Tables: locations, sessions, bookings</li>
+      <li>Row Level Security — customer names, emails and phones are invisible to anonymous visitors</li>
+      <li><code>book_seats</code> with a row lock, so the last seat can't sell twice</li>
+      <li><code>session_availability</code> view; fixed a bug where anonymous visitors saw every session as empty</li>
+      <li><code>find_booking</code>, <code>cancel_booking</code>, <code>reschedule_booking</code></li>
+      <li><code>hold_seats</code>, <code>attach_checkout</code>, <code>confirm_payment</code>, <code>mark_refunded</code></li>
+      <li>Verified live: a real booking wrote through and the seat count moved</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Email</h3>
+    <ul class="plain done">
+      <li>Nodemailer over Gmail SMTP — replaced Resend, which refused to send to anyone but your own address without a domain</li>
+      <li>Six templates in the site's palette, HTML plus plain text</li>
+      <li>Guest: confirmation, cancellation, reschedule</li>
+      <li>You: new booking, cancellation, reschedule — reply goes straight to the guest</li>
+      <li>"Before you arrive" notes on screen and in the email</li>
+      <li>Verified: delivered to hotmail, <code>250 2.0.0 OK</code></li>
+    </ul>
+  </div>
+</div>
+
+<div class="cols">
+  <div>
+    <h3>Booking experience</h3>
+    <ul class="plain done">
+      <li>Schedule shows the next 7 days only, one card per day</li>
+      <li>Each card names the location you rostered for that day; slots are labelled by location too</li>
+      <li>Guests reschedule or cancel themselves at <code>/manage</code> using reference + email</li>
+      <li>Every "Book" button jumps to the picker, not the page header</li>
+      <li>Confirmation stays in place instead of scrolling to the top</li>
+    </ul>
+  </div>
+  <div>
+    <h3>Payments — code complete</h3>
+    <ul class="plain done">
+      <li>Seats held for 30 minutes while the guest pays, then released automatically</li>
+      <li>Stripe-hosted Checkout: card details never touch the site; Apple Pay and Google Pay included</li>
+      <li>Confirmed two ways — webhook and success page — so a slow webhook never strands a paying guest</li>
+      <li>Cancel more than 24h out: refunds automatically. Inside 24h: seat released, money kept, you're emailed to decide</li>
+      <li>Admin refunds issue a real Stripe refund</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Before going live</h2>
+<table>
+  <tr><th>Item</th><th>Why it matters</th></tr>
+  <tr>
+    <td><code>NEXT_PUBLIC_SITE_URL</code></td>
+    <td>Still <code>http://localhost:3001</code>. Stripe redirects and the reschedule links inside emails use it, so on the live site it must be your Vercel URL.</td>
+  </tr>
+  <tr>
+    <td>Vercel environment variables</td>
+    <td>Every value in <code>.env</code> has to be added in Vercel's project settings — they don't deploy with the code.</td>
+  </tr>
+  <tr>
+    <td>Production webhook</td>
+    <td>Add an endpoint in Stripe pointing at <code>/api/stripe/webhook</code>. It issues its own signing secret, different from the local one.</td>
+  </tr>
+  <tr>
+    <td>Live Stripe keys</td>
+    <td>Swap <code>sk_test_</code> for the live key only when you're ready to take real money.</td>
+  </tr>
+  <tr>
+    <td>Sending domain</td>
+    <td>Optional but worth it. Emails currently come from your Gmail address; a domain gets branded sender and better spam handling. Gmail also caps around 500 a day.</td>
+  </tr>
+  <tr>
+    <td>Admin allowlist</td>
+    <td>Any confirmed Supabase user can read every customer's details. Fine while you're the only account — tell me before adding a second.</td>
+  </tr>
+  <tr>
+    <td>Tidy test data</td>
+    <td><code>delete from public.bookings where reference = 'RR-04235';</code></td>
+  </tr>
+</table>
+
+<h2>Checklist, as it stands</h2>
+<table>
+  <tr><th>Check</th><th>State</th></tr>
+  <tr><td>Supabase reachable, schema, seed, RLS</td><td>16 passing</td></tr>
+  <tr><td>book_seats, find_booking, cancel_booking, reschedule_booking, hold_seats</td><td>Passing</td></tr>
+  <tr><td>SMTP login and delivery</td><td>Passing</td></tr>
+  <tr><td>confirm_payment locked away from anon</td><td>Fails until step 1</td></tr>
+  <tr><td>STRIPE_SECRET_KEY</td><td>Fails until step 2</td></tr>
+  <tr><td>SUPABASE_SERVICE_ROLE_KEY</td><td>Fails until step 3</td></tr>
+  <tr><td>STRIPE_WEBHOOK_SECRET</td><td>Optional for local testing</td></tr>
+</table>
+
+<p style="margin-top:12px">
+  Run <code>npm run check:supabase</code> any time — it tests the live database and mail server rather
+  than guessing, and names the file to run when something is missing.
+</p>
+
+<footer>
+  Ryder Restore · booking, email and payments · status as at 8 September 2026.
+  Files referenced: <span class="mono">supabase/payments.sql</span>,
+  <span class="mono">supabase/manage.sql</span>,
+  <span class="mono">supabase/check.mjs</span>,
+  <span class="mono">.env</span>
+</footer>
+
+</body>
+</html>

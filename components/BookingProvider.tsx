@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
-  bookSeats,
+  startCheckout,
   createSession as createSessionAction,
   refundBooking as refundBookingAction,
   setSessionStatus as setSessionStatusAction,
@@ -42,7 +42,8 @@ interface BookingState {
   bookingsFor: (sessionId: string) => Booking[];
   /** Every session, soonest first. */
   upcoming: Session[];
-  addBooking: (booking: NewBooking) => Promise<ActionResult<Booking>>;
+  /** Holds the seats and returns the Stripe Checkout URL to send the guest to. */
+  startCheckout: (booking: NewBooking) => Promise<ActionResult<{ url: string; reference: string }>>;
   refundBooking: (bookingId: string) => Promise<ActionResult<null>>;
   setSessionStatus: (
     sessionId: string,
@@ -118,9 +119,10 @@ export function BookingProvider({
 
   const upcoming = useMemo(() => [...sessions].sort(byWhen), [sessions]);
 
-  const addBooking = useCallback(
+  const beginCheckout = useCallback(
     async (input: NewBooking) => {
-      const result = await bookSeats(input);
+      const result = await startCheckout(input);
+      // The seats are held now, so everyone else should see them go.
       refresh();
       return result;
     },
@@ -167,7 +169,7 @@ export function BookingProvider({
       sessionById: (id: string) => sessionMap.get(id),
       bookingsFor,
       upcoming,
-      addBooking,
+      startCheckout: beginCheckout,
       refundBooking,
       setSessionStatus,
       createSession,
@@ -184,7 +186,7 @@ export function BookingProvider({
       sessionMap,
       bookingsFor,
       upcoming,
-      addBooking,
+      beginCheckout,
       refundBooking,
       setSessionStatus,
       createSession,

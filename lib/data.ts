@@ -2,6 +2,19 @@ export const SEATS_PER_SESSION = 8;
 export const PRICE_PER_SEAT = 35;
 export const SESSION_LENGTH_MINUTES = 60;
 
+/**
+ * What a guest needs to know before they turn up. Shown on the confirmation
+ * screen and repeated in the confirmation email, so it lives here rather than
+ * being written out twice.
+ */
+export const ARRIVAL_NOTES = [
+  "Arrive 10 minutes before your session starts.",
+  "Bring water, and hydrate well before you get here.",
+  "Avoid a large meal in the two hours before your sauna.",
+  "Bring two towels — one to sit on, one for afterwards.",
+  "There is no bathroom on site, so please plan ahead.",
+];
+
 export type LocationId = "ngakuru" | "hamurana" | "pukehina";
 
 export interface SaunaLocation {
@@ -31,7 +44,7 @@ export interface Booking {
   email: string;
   phone: string;
   seats: number;
-  status: "confirmed" | "refunded" | "cancelled";
+  status: "pending" | "confirmed" | "refunded" | "cancelled";
   reference: string;
 }
 
