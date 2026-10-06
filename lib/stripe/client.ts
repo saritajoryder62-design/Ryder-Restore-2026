@@ -26,5 +26,5 @@ export function getStripe() {
 
 /** Absolute origin for Stripe's return URLs — it will not accept a relative one. */
 export function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+  return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3003").replace(/\/$/, "");
 }
