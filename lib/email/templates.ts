@@ -393,3 +393,27 @@ export function ownerReschedule(context: RescheduleEmailContext): Email {
     ]),
   };
 }
+
+/** Guest sign-in. The link is single-use and Supabase expires it after an hour. */
+export function signInEmail(link: string): Email {
+  return {
+    subject: "Your Ryder Restore sign-in link",
+    html: shell({
+      preheader: "Tap to see your sauna bookings. The link works once, within the hour.",
+      eyebrow: "My bookings",
+      heading: "Here's your way in.",
+      lede: "Tap the button to see your upcoming sessions, move a booking or cancel one.",
+      rows: [],
+      cta: { href: link, label: "Sign in" },
+      note: "This link works once and expires after an hour. If you did not ask for it, ignore this email and nothing changes.",
+    }),
+    text: plain([
+      "Here's your way in.",
+      "",
+      "Open this link to see your Ryder Restore bookings:",
+      link,
+      "",
+      "It works once and expires after an hour. If you did not ask for it, ignore this email.",
+    ]),
+  };
+}

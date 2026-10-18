@@ -48,3 +48,28 @@ export function endTime(hhmm: string) {
 export function formatPrice(amount: number) {
   return `$${amount.toFixed(0)}`;
 }
+
+/**
+ * Today's date in New Zealand as "YYYY-MM-DD". Pinned to Pacific/Auckland so
+ * the server (UTC on Vercel) and the browser agree on what "today" is.
+ */
+export function nzToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Pacific/Auckland",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+/** "2026-10-07" + 3 -> "2026-10-10", in plain calendar days. */
+export function addDays(iso: string, days: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** 1 = Monday … 7 = Sunday, for laying out a week grid. */
+export function isoWeekday(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
+}
