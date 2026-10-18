@@ -5,26 +5,33 @@ import { ChevronDown, Lock, LogOut, Plus, Unlock } from "lucide-react";
 import {
   PRICE_PER_SEAT,
   SEATS_PER_SESSION,
+  type Booking,
   type LocationId,
   type SaunaLocation,
   type Session,
 } from "@/lib/data";
 import { signOut } from "@/app/actions";
 import type { ActionResult } from "@/app/actions";
-import { cn, endTime, formatDate, formatPrice, formatTime } from "@/lib/utils";
+import {
+  addDays,
+  cn,
+  endTime,
+  formatDate,
+  formatPrice,
+  formatTime,
+  isoWeekday,
+  nzToday,
+} from "@/lib/utils";
 import { useBookings } from "@/components/BookingProvider";
 import { SeatBadge } from "@/components/SeatBadge";
 
 type LocationFilter = LocationId | "all";
-type StatusFilter = "all" | "open" | "low" | "full" | "closed";
+type View = "upcoming" | "past";
 
-const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "open", label: "Seats free" },
-  { id: "low", label: "Nearly full" },
-  { id: "full", label: "Sold out" },
-  { id: "closed", label: "Closed" },
-];
+/** How far ahead the calendar looks. */
+const DAYS_AHEAD = 30;
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function AdminDashboard() {
   const {
@@ -43,46 +50,79 @@ export function AdminDashboard() {
     createSession,
   } = useBookings();
 
+  const today = useMemo(() => nzToday(), []);
+  const lastDay = addDays(today, DAYS_AHEAD - 1);
+
+  const [view, setView] = useState<View>("upcoming");
   const [locationFilter, setLocationFilter] = useState<LocationFilter>("all");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
 
+  const visible = useMemo(
+    () =>
+      upcoming.filter(
+        (session) => locationFilter === "all" || session.locationId === locationFilter,
+      ),
+    [upcoming, locationFilter],
+  );
+
+  /** Sessions in the next 30 days, grouped by date. */
+  const byDay = useMemo(() => {
+    const map = new Map<string, Session[]>();
+    for (const session of visible) {
+      if (session.date < today || session.date > lastDay) continue;
+      map.set(session.date, [...(map.get(session.date) ?? []), session]);
+    }
+    return map;
+  }, [visible, today, lastDay]);
+
   const stats = useMemo(() => {
-    const capacity = sessions.reduce((sum, s) => sum + s.capacity, 0);
+    const ahead = [...byDay.values()].flat();
+    const ids = new Set(ahead.map((s) => s.id));
+    const capacity = ahead
+      .filter((s) => s.status === "open")
+      .reduce((sum, s) => sum + s.capacity, 0);
     const sold = bookings
-      .filter((b) => b.status === "confirmed")
+      .filter((b) => b.status === "confirmed" && ids.has(b.sessionId))
       .reduce((sum, b) => sum + b.seats, 0);
-    const soldOut = sessions.filter(
-      (s) => s.status === "open" && seatsLeft(s.id) === 0,
-    ).length;
     return {
-      sessions: sessions.length,
+      sessions: ahead.length,
       sold,
       revenue: sold * PRICE_PER_SEAT,
       fill: capacity === 0 ? 0 : Math.round((sold / capacity) * 100),
-      soldOut,
     };
-  }, [sessions, bookings, seatsLeft]);
+  }, [byDay, bookings]);
 
-  const rows = useMemo(() => {
-    return upcoming.filter((session) => {
-      if (locationFilter !== "all" && session.locationId !== locationFilter) return false;
-      const left = seatsLeft(session.id);
-      switch (statusFilter) {
-        case "open":
-          return session.status === "open" && left > 2;
-        case "low":
-          return session.status === "open" && left > 0 && left <= 2;
-        case "full":
-          return session.status === "open" && left === 0;
-        case "closed":
-          return session.status === "closed";
-        default:
-          return true;
-      }
-    });
-  }, [upcoming, locationFilter, statusFilter, seatsLeft]);
+  // Open on today, or the first day that has a session on it.
+  const firstBusyDay = [...byDay.keys()].sort()[0] ?? today;
+  const day = selectedDay ?? (byDay.has(today) ? today : firstBusyDay);
+  const daySessions = byDay.get(day) ?? [];
+
+  /** Past sessions that had anyone booked, most recent first. */
+  const pastRows = useMemo(
+    () =>
+      visible
+        .filter((session) => session.date < today && bookingsFor(session.id).length > 0)
+        .reverse(),
+    [visible, today, bookingsFor],
+  );
+
+  // The grid starts on the Monday of this week so the columns line up.
+  const gridStart = addDays(today, 1 - isoWeekday(today));
+  const gridDays: string[] = [];
+  for (let date = gridStart; date <= lastDay || isoWeekday(date) !== 1; date = addDays(date, 1)) {
+    gridDays.push(date);
+  }
+
+  const rowProps = {
+    locationById,
+    seatsLeft,
+    seatsTaken,
+    bookingsFor,
+    refundBooking,
+    setSessionStatus,
+  };
 
   return (
     <div className="shell pb-28 lg:pb-36">
@@ -96,23 +136,61 @@ export function AdminDashboard() {
         </p>
       )}
 
-      <section aria-label="Roster at a glance" className="-mt-14 grid gap-px overflow-hidden rounded-3xl border border-clay bg-clay sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Sessions on the roster" value={String(stats.sessions)} />
-        <Stat label="Seats sold" value={String(stats.sold)} />
-        <Stat label="Revenue" value={formatPrice(stats.revenue)} />
-        <Stat label="Roster filled" value={`${stats.fill}%`} hint={`${stats.soldOut} sold out`} />
+      <section
+        aria-label="Next 30 days at a glance"
+        className="-mt-14 grid gap-px overflow-hidden rounded-3xl border border-clay bg-clay sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <Stat label="Sessions, next 30 days" value={String(stats.sessions)} />
+        <Stat label="Seats booked" value={String(stats.sold)} />
+        <Stat label="Revenue booked" value={formatPrice(stats.revenue)} />
+        <Stat label="Seats filled" value={`${stats.fill}%`} />
       </section>
 
       <section className="mt-14">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <h2 className="font-display text-2xl font-light text-ink">Sessions</h2>
-            <p className="mt-2 text-sm text-stone">
-              Close a slot to stop new bookings, or refund a guest to free their seats.
-            </p>
+          <div className="flex rounded-full border border-clay p-1" role="tablist">
+            {(
+              [
+                { id: "upcoming", label: "Next 30 days" },
+                { id: "past", label: "Past" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={view === tab.id}
+                onClick={() => {
+                  setView(tab.id);
+                  setExpanded(null);
+                }}
+                className={cn(
+                  "rounded-full px-5 py-2 text-sm transition-colors",
+                  view === tab.id ? "bg-ink text-bone" : "text-stone hover:text-ink",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="admin-location" className="sr-only">
+              Location
+            </label>
+            <select
+              id="admin-location"
+              value={locationFilter}
+              onChange={(event) => setLocationFilter(event.target.value as LocationFilter)}
+              className="rounded-full border border-clay bg-bone px-4 py-2.5 text-sm text-ink transition-colors hover:border-stone"
+            >
+              <option value="all">All locations</option>
+              {locations.map((location) => (
+                <option key={location.id} value={location.id}>
+                  {location.name}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={() => setShowNew((open) => !open)}
@@ -142,223 +220,340 @@ export function AdminDashboard() {
           />
         )}
 
-        <div className="mt-10 flex flex-col gap-5 border-y border-clay py-5 lg:flex-row lg:items-center lg:justify-between">
-          <Filter
-            label="Location"
-            value={locationFilter}
-            onChange={(value) => setLocationFilter(value as LocationFilter)}
-            options={[
-              { id: "all", label: "All locations" },
-              ...locations.map((l) => ({ id: l.id, label: l.name })),
-            ]}
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            {STATUS_FILTERS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => setStatusFilter(option.id)}
-                aria-pressed={statusFilter === option.id}
-                className={cn(
-                  "rounded-full border px-4 py-2 text-xs font-medium transition-colors",
-                  statusFilter === option.id
-                    ? "border-ink bg-ink text-bone"
-                    : "border-clay text-stone hover:border-stone hover:text-ink",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <p className="mt-5 text-xs text-stone" aria-live="polite">
-          Showing {rows.length} of {sessions.length} sessions{pending && " · saving…"}
-        </p>
-
-        <ul className="mt-4">
-          {rows.map((session) => {
-            const location = locationById(session.locationId);
-            const left = seatsLeft(session.id);
-            const taken = seatsTaken(session.id);
-            const isOpen = expanded === session.id;
-            const sessionBookings = bookingsFor(session.id);
-
-            return (
-              <li key={session.id} className="border-b border-clay">
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-4 py-5">
-                  <button
-                    type="button"
-                    onClick={() => setExpanded(isOpen ? null : session.id)}
-                    aria-expanded={isOpen}
-                    aria-controls={`bookings-${session.id}`}
-                    className="flex min-w-0 flex-1 items-center gap-4 text-left"
+        {view === "upcoming" ? (
+          <>
+            <div className="mt-10" aria-label="Calendar, next 30 days">
+              <div className="grid grid-cols-7 gap-1.5 md:gap-2" aria-hidden>
+                {WEEKDAYS.map((name) => (
+                  <span
+                    key={name}
+                    className="pb-2 text-center text-[0.68rem] tracking-[0.12em] text-stone uppercase"
                   >
-                    <ChevronDown
-                      className={cn(
-                        "size-4 shrink-0 text-stone transition-transform duration-300",
-                        isOpen && "rotate-180",
-                      )}
-                      strokeWidth={1.75}
-                      aria-hidden
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate font-display text-lg font-light text-ink">
-                        {location?.name ?? session.locationId}
-                      </span>
-                      <span className="mt-0.5 block text-xs text-stone">
-                        {formatDate(session.date, { long: true })} · {formatTime(session.start)} –{" "}
-                        {endTime(session.start)}
-                      </span>
-                    </span>
-                  </button>
-
-                  <span className="flex items-center gap-4">
-                    <SeatBadge
-                      left={left}
-                      capacity={session.capacity}
-                      tone="light"
-                      closed={session.status === "closed"}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSessionStatus(session.id, session.status === "open" ? "closed" : "open")
-                      }
-                      className="inline-flex items-center gap-2 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-stone hover:text-ink"
-                    >
-                      {session.status === "open" ? (
-                        <>
-                          <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
-                          Close
-                        </>
-                      ) : (
-                        <>
-                          <Unlock className="size-3.5" strokeWidth={1.75} aria-hidden />
-                          Reopen
-                        </>
-                      )}
-                    </button>
+                    {name}
                   </span>
-                </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1.5 md:gap-2">
+                {gridDays.map((date) => (
+                  <DayCell
+                    key={date}
+                    date={date}
+                    inRange={date >= today && date <= lastDay}
+                    isToday={date === today}
+                    selected={date === day}
+                    sessions={byDay.get(date) ?? []}
+                    seatsTaken={seatsTaken}
+                    onSelect={() => {
+                      setSelectedDay(date);
+                      setExpanded(null);
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
 
-                {isOpen && (
-                  <div id={`bookings-${session.id}`} className="pb-8">
-                    <p className="text-xs text-stone">
-                      {taken} of {session.capacity} seats taken · {sessionBookings.length}{" "}
-                      {sessionBookings.length === 1 ? "booking" : "bookings"}
-                    </p>
+            <div className="mt-12">
+              <h2 className="font-display text-2xl font-light text-ink">
+                {formatDate(day, { long: true })}
+                {day === today && <span className="ml-3 text-base text-stone">Today</span>}
+              </h2>
+              <p className="mt-2 text-xs text-stone" aria-live="polite">
+                {daySessions.length === 0
+                  ? "No sessions on this day."
+                  : `${daySessions.length} ${daySessions.length === 1 ? "session" : "sessions"}. Open one to see who is booked.`}
+                {pending && " · saving…"}
+              </p>
 
-                    {sessionBookings.length === 0 ? (
-                      <p className="mt-5 rounded-2xl border border-dashed border-clay p-6 text-sm text-stone">
-                        No bookings on this session yet.
-                      </p>
-                    ) : (
-                      <ul className="mt-5 grid gap-3 md:grid-cols-2">
-                        {sessionBookings.map((booking) => {
-                          const refunded = booking.status === "refunded";
-                          return (
-                            <li
-                              key={booking.id}
-                              className={cn(
-                                "flex items-start justify-between gap-5 rounded-2xl border border-clay bg-linen/40 p-5",
-                                refunded && "opacity-60",
-                              )}
-                            >
-                              <div className="min-w-0">
-                                <p
-                                  className={cn(
-                                    "truncate text-sm text-ink",
-                                    refunded && "line-through",
-                                  )}
-                                >
-                                  {booking.name}
-                                </p>
-                                <p className="mt-1 truncate text-xs text-stone">{booking.email}</p>
-                                <p className="mt-0.5 text-xs text-stone">{booking.phone}</p>
-                                <p className="mt-2.5 text-xs tracking-[0.1em] text-ink uppercase">
-                                  {booking.reference} · {booking.seats}{" "}
-                                  {booking.seats === 1 ? "seat" : "seats"} ·{" "}
-                                  {formatPrice(booking.seats * PRICE_PER_SEAT)}
-                                </p>
-                              </div>
-
-                              {refunded ? (
-                                <span className="shrink-0 rounded-full border border-clay px-3 py-1 text-xs text-stone">
-                                  Refunded
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => refundBooking(booking.id)}
-                                  className="shrink-0 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-ember-700 hover:text-ink"
-                                >
-                                  Refund
-                                </button>
-                              )}
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-
-        {rows.length === 0 && (
-          <p className="mt-8 rounded-2xl border border-dashed border-clay p-8 text-center text-sm text-stone">
-            No sessions match those filters.
-          </p>
+              <ul className="mt-4 border-t border-clay">
+                {daySessions.map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    open={expanded === session.id}
+                    onToggle={() => setExpanded(expanded === session.id ? null : session.id)}
+                    {...rowProps}
+                  />
+                ))}
+              </ul>
+            </div>
+          </>
+        ) : (
+          <div className="mt-10">
+            <p className="text-xs text-stone">
+              {pastRows.length} past {pastRows.length === 1 ? "session" : "sessions"} with bookings
+            </p>
+            <ul className="mt-4 border-t border-clay">
+              {pastRows.map((session) => (
+                <SessionRow
+                  key={session.id}
+                  session={session}
+                  open={expanded === session.id}
+                  onToggle={() => setExpanded(expanded === session.id ? null : session.id)}
+                  past
+                  {...rowProps}
+                />
+              ))}
+            </ul>
+            {pastRows.length === 0 && (
+              <p className="mt-8 rounded-2xl border border-dashed border-clay p-8 text-center text-sm text-stone">
+                No past bookings yet.
+              </p>
+            )}
+          </div>
         )}
       </section>
     </div>
   );
 }
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function DayCell({
+  date,
+  inRange,
+  isToday,
+  selected,
+  sessions,
+  seatsTaken,
+  onSelect,
+}: {
+  date: string;
+  inRange: boolean;
+  isToday: boolean;
+  selected: boolean;
+  sessions: Session[];
+  seatsTaken: (sessionId: string) => number;
+  onSelect: () => void;
+}) {
+  const dayNumber = Number(date.slice(8));
+  const showMonth = dayNumber === 1 || isToday;
+  const month = formatDate(date).split(" ").pop();
+
+  if (!inRange) {
+    return (
+      <span
+        aria-hidden
+        className="aspect-square rounded-lg p-1.5 text-xs text-mist md:aspect-[4/3] md:p-3"
+      >
+        {dayNumber}
+      </span>
+    );
+  }
+
+  const open = sessions.filter((s) => s.status === "open");
+  const capacity = open.reduce((sum, s) => sum + s.capacity, 0);
+  const booked = sessions.reduce((sum, s) => sum + seatsTaken(s.id), 0);
+  const fill = capacity === 0 ? 0 : booked / capacity;
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      aria-label={`${formatDate(date, { long: true })}: ${
+        sessions.length === 0 ? "no sessions" : `${booked} of ${capacity} seats booked`
+      }`}
+      className={cn(
+        "flex aspect-square flex-col rounded-lg border p-1.5 text-left transition-colors md:aspect-[4/3] md:p-3",
+        selected
+          ? "border-ink bg-ink text-bone"
+          : sessions.length
+            ? "border-clay bg-linen/50 text-ink hover:border-stone"
+            : "border-clay/60 text-stone hover:border-clay",
+      )}
+    >
+      <span className="flex items-baseline gap-1 text-xs md:text-sm">
+        <span className={cn(isToday && !selected && "text-ember-700 font-medium")}>{dayNumber}</span>
+        {showMonth && (
+          <span className={cn("hidden text-[0.65rem] uppercase sm:inline", selected ? "text-mist" : "text-stone")}>
+            {month}
+          </span>
+        )}
+      </span>
+
+      {sessions.length > 0 && (
+        <span className="mt-auto">
+          <span
+            className={cn(
+              "block text-[0.65rem] tabular-nums md:text-xs",
+              selected ? "text-mist" : booked > 0 ? "text-ink" : "text-stone",
+            )}
+          >
+            {booked}/{capacity}
+            <span className="hidden md:inline"> seats</span>
+          </span>
+          <span
+            className={cn(
+              "mt-1 hidden h-1 overflow-hidden rounded-full sm:block",
+              selected ? "bg-bone/20" : "bg-clay",
+            )}
+          >
+            <span
+              className="block h-full rounded-full bg-ember-500"
+              style={{ width: `${Math.round(fill * 100)}%` }}
+            />
+          </span>
+        </span>
+      )}
+    </button>
+  );
+}
+
+function SessionRow({
+  session,
+  open,
+  onToggle,
+  past = false,
+  locationById,
+  seatsLeft,
+  seatsTaken,
+  bookingsFor,
+  refundBooking,
+  setSessionStatus,
+}: {
+  session: Session;
+  open: boolean;
+  onToggle: () => void;
+  past?: boolean;
+  locationById: (id: string) => SaunaLocation | undefined;
+  seatsLeft: (sessionId: string) => number;
+  seatsTaken: (sessionId: string) => number;
+  bookingsFor: (sessionId: string) => Booking[];
+  refundBooking: (bookingId: string) => Promise<ActionResult<null>>;
+  setSessionStatus: (sessionId: string, status: Session["status"]) => Promise<ActionResult<null>>;
+}) {
+  const location = locationById(session.locationId);
+  const taken = seatsTaken(session.id);
+  // Unpaid holds clutter the list; they lapse on their own.
+  const sessionBookings = bookingsFor(session.id).filter((b) => b.status !== "pending");
+
+  return (
+    <li className="border-b border-clay">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4 py-5">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={`bookings-${session.id}`}
+          className="flex min-w-0 flex-1 items-center gap-4 text-left"
+        >
+          <ChevronDown
+            className={cn(
+              "size-4 shrink-0 text-stone transition-transform duration-300",
+              open && "rotate-180",
+            )}
+            strokeWidth={1.75}
+            aria-hidden
+          />
+          <span className="min-w-0">
+            <span className="block truncate font-display text-lg font-light text-ink">
+              {location?.name ?? session.locationId}
+            </span>
+            <span className="mt-0.5 block text-xs text-stone">
+              {past && `${formatDate(session.date, { long: true })} · `}
+              {formatTime(session.start)} – {endTime(session.start)}
+            </span>
+          </span>
+        </button>
+
+        {!past && (
+          <span className="flex items-center gap-4">
+            <SeatBadge
+              left={seatsLeft(session.id)}
+              capacity={session.capacity}
+              tone="light"
+              closed={session.status === "closed"}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                setSessionStatus(session.id, session.status === "open" ? "closed" : "open")
+              }
+              className="inline-flex items-center gap-2 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-stone hover:text-ink"
+            >
+              {session.status === "open" ? (
+                <>
+                  <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  Close
+                </>
+              ) : (
+                <>
+                  <Unlock className="size-3.5" strokeWidth={1.75} aria-hidden />
+                  Reopen
+                </>
+              )}
+            </button>
+          </span>
+        )}
+      </div>
+
+      {open && (
+        <div id={`bookings-${session.id}`} className="pb-8">
+          <p className="text-xs text-stone">
+            {taken} of {session.capacity} seats taken · {sessionBookings.length}{" "}
+            {sessionBookings.length === 1 ? "booking" : "bookings"}
+          </p>
+
+          {sessionBookings.length === 0 ? (
+            <p className="mt-5 rounded-2xl border border-dashed border-clay p-6 text-sm text-stone">
+              No bookings on this session yet.
+            </p>
+          ) : (
+            <ul className="mt-5 grid gap-3 md:grid-cols-2">
+              {sessionBookings.map((booking) => {
+                const inactive = booking.status !== "confirmed";
+                return (
+                  <li
+                    key={booking.id}
+                    className={cn(
+                      "flex items-start justify-between gap-5 rounded-2xl border border-clay bg-linen/40 p-5",
+                      inactive && "opacity-60",
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <p className={cn("truncate text-sm text-ink", inactive && "line-through")}>
+                        {booking.name}
+                      </p>
+                      <p className="mt-1 truncate text-xs text-stone">{booking.email}</p>
+                      <p className="mt-0.5 text-xs text-stone">{booking.phone}</p>
+                      <p className="mt-2.5 text-xs tracking-[0.1em] text-ink uppercase">
+                        {booking.reference} · {booking.seats}{" "}
+                        {booking.seats === 1 ? "seat" : "seats"} ·{" "}
+                        {formatPrice(booking.seats * PRICE_PER_SEAT)}
+                      </p>
+                    </div>
+
+                    {inactive ? (
+                      <span className="shrink-0 rounded-full border border-clay px-3 py-1 text-xs text-stone capitalize">
+                        {booking.status}
+                      </span>
+                    ) : (
+                      !past && (
+                        <button
+                          type="button"
+                          onClick={() => refundBooking(booking.id)}
+                          className="shrink-0 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-ember-700 hover:text-ink"
+                        >
+                          Refund
+                        </button>
+                      )
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-bone p-7 md:p-8">
       <p className="font-display text-3xl font-extralight tabular-nums text-ink md:text-4xl">
         {value}
       </p>
       <p className="mt-3 text-xs tracking-[0.08em] text-stone uppercase">{label}</p>
-      {hint && <p className="mt-1.5 text-xs text-red-700">{hint}</p>}
-    </div>
-  );
-}
-
-function Filter({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: { id: string; label: string }[];
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <label htmlFor="admin-location" className="text-xs tracking-[0.08em] text-stone uppercase">
-        {label}
-      </label>
-      <select
-        id="admin-location"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="rounded-full border border-clay bg-bone px-4 py-2 text-sm text-ink transition-colors hover:border-stone"
-      >
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

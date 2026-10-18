@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Flame, Menu, X } from "lucide-react";
+import { Flame, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
+import { supabaseConfigured } from "@/lib/supabase/env";
 
 const LINKS = [
   { href: "/#locations", label: "Locations" },
@@ -13,15 +15,45 @@ const LINKS = [
   { href: "/#themes", label: "Sessions" },
   { href: "/#expect", label: "What to Expect" },
   { href: "/#gallery", label: "Gallery" },
-  { href: "/admin", label: "Admin" },
+  { href: "/account", label: "My bookings" },
 ];
 
-const DARK_HEADER_ROUTES = ["/", "/book", "/admin"];
+const DARK_HEADER_ROUTES = ["/", "/book", "/admin", "/account"];
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  // undefined = still checking, null = signed out.
+  const [signedInAs, setSignedInAs] = useState<string | null | undefined>(
+    supabaseConfigured() ? undefined : null,
+  );
+
+  useEffect(() => {
+    if (!supabaseConfigured()) return;
+    const supabase = createClient();
+    supabase.auth.getUser().then(({ data }) => setSignedInAs(data.user?.email ?? null));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) =>
+      setSignedInAs(session?.user?.email ?? null),
+    );
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  async function signInWithGoogle() {
+    const { error } = await createClient().auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/auth/callback?next=/account` },
+    });
+    if (error) router.push("/account?link=google");
+  }
+
+  async function signOut() {
+    await createClient().auth.signOut();
+    setOpen(false);
+    router.push("/");
+    router.refresh();
+  }
 
   // Every route opens on a dark band, so the bar starts transparent and only
   // picks up its background once you scroll off it.
@@ -97,6 +129,33 @@ export function Navbar() {
               {link.label}
             </Link>
           ))}
+          {signedInAs ? (
+            <button
+              type="button"
+              onClick={signOut}
+              title={signedInAs}
+              className={cn(
+                "inline-flex items-center gap-2 text-sm transition-colors",
+                overHero ? "text-bone/80 hover:text-bone" : "text-stone hover:text-ink",
+              )}
+            >
+              <LogOut className="size-4" strokeWidth={1.5} aria-hidden />
+              Sign out
+            </button>
+          ) : (
+            signedInAs === null && (
+              <button
+                type="button"
+                onClick={signInWithGoogle}
+                className={cn(
+                  "text-sm transition-colors",
+                  overHero ? "text-bone/80 hover:text-bone" : "text-stone hover:text-ink",
+                )}
+              >
+                Sign in with Google
+              </button>
+            )
+          )}
           <Link
             href="/book#booking"
             className={cn(
@@ -185,6 +244,26 @@ export function Navbar() {
                   </motion.div>
                 ))}
               </div>
+
+              {signedInAs ? (
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="mt-8 py-3 text-left text-sm text-mist transition-colors hover:text-bone"
+                >
+                  Sign out ({signedInAs})
+                </button>
+              ) : (
+                signedInAs === null && (
+                  <button
+                    type="button"
+                    onClick={signInWithGoogle}
+                    className="mt-8 rounded-full border border-white/25 px-6 py-4 text-center text-sm font-medium text-bone transition-colors hover:border-bone"
+                  >
+                    Sign in with Google
+                  </button>
+                )
+              )}
 
               <Link
                 href="/book#booking"

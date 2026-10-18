@@ -46,7 +46,21 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(redirect);
   }
 
-  if (isLogin && user) {
+  // Guests have accounts too, so signed in is not the same as admin. Only ask
+  // the database when it matters: on the admin pages, with someone signed in.
+  const isAdmin =
+    pathname.startsWith("/admin") && user
+      ? (await supabase.rpc("is_admin")).data === true
+      : false;
+
+  if (pathname.startsWith("/admin") && !isLogin && user && !isAdmin) {
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = "/account";
+    redirect.search = "";
+    return NextResponse.redirect(redirect);
+  }
+
+  if (isLogin && isAdmin) {
     const redirect = request.nextUrl.clone();
     redirect.pathname = "/admin";
     redirect.search = "";

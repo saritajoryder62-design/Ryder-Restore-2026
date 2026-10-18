@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { SEATS_PER_SESSION, type Booking, type LocationId, type Session } from "@/lib/data";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
-import { HOLD_MINUTES, stripeConfigured } from "@/lib/stripe/client";
+import { HOLD_MINUTES, siteUrl, stripeConfigured } from "@/lib/stripe/client";
+import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
+import { sendMail } from "@/lib/email/mailer";
+import { signInEmail } from "@/lib/email/templates";
 import { createCheckoutSession, refundBookingPayment } from "@/lib/stripe/payments";
 import { formatDate, formatTime } from "@/lib/utils";
 import {
@@ -356,14 +359,20 @@ export async function rescheduleBooking(
   return { ok: true, data: booking };
 }
 
-/** Admin-only below. RLS is the real gate; these checks just fail politely. */
+/**
+ * Admin-only below. Guests can sign in too now, so being signed in is not
+ * enough: the account must be on the admins list. This matters most for
+ * refunds, which move money with the service role key and so get no help
+ * from RLS.
+ */
 async function requireAdmin() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  return supabase;
+  const { data: isAdmin } = await supabase.rpc("is_admin");
+  return isAdmin === true ? supabase : null;
 }
 
 export async function refundBooking(bookingId: string): Promise<ActionResult<null>> {
@@ -483,5 +492,56 @@ export async function signOut(): Promise<ActionResult<null>> {
   const supabase = await createClient();
   await supabase.auth.signOut();
   revalidatePath("/admin");
+  revalidatePath("/account");
   return { ok: true, data: null };
+}
+
+// ------------------------------------------------------------ guest sign-in
+// Guests sign in with a link emailed through our own mailer, not Supabase's,
+// so it works with sign-ups switched off and arrives from the same address as
+// their booking emails. A link is only sent to an address that has booked, and
+// the reply is the same either way, so the form never reveals who is a guest.
+
+/** Same wording whether or not a link went out. */
+const LINK_SENT = "If that email has a booking with us, a sign-in link is on its way.";
+
+export async function requestSignInLink(rawEmail: string): Promise<ActionResult<string>> {
+  const email = rawEmail?.trim().toLowerCase() ?? "";
+  if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter the email you booked with." };
+  if (!adminConfigured()) return { ok: false, error: "Sign-in is not switched on yet." };
+
+  const admin = createAdminClient();
+
+  const { count, error: countError } = await admin
+    .from("bookings")
+    .select("id", { count: "exact", head: true })
+    .eq("email", email);
+
+  if (countError) {
+    console.error("sign-in booking lookup failed:", countError.message);
+    return { ok: false, error: "We could not send a link just now. Try again in a moment." };
+  }
+  if (!count) return { ok: true, data: LINK_SENT };
+
+  // Accounts are made on first sign-in. The admin API ignores the sign-up
+  // switch, and an "already exists" error just means they have signed in before.
+  await admin.auth.admin.createUser({ email, email_confirm: true });
+
+  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+  if (error || !data.properties?.hashed_token) {
+    console.error("generateLink failed:", error?.message);
+    return { ok: false, error: "We could not send a link just now. Try again in a moment." };
+  }
+
+  const params = new URLSearchParams({ token_hash: data.properties.hashed_token, next: "/account" });
+  const link = `${siteUrl()}/auth/confirm?${params.toString()}`;
+
+  const sent = await sendMail({ to: email, ...signInEmail(link) });
+  if (!sent.ok) {
+    console.error("sign-in email failed:", sent.error);
+    // Lets the flow be tested locally while the mailer is down. Never in production.
+    if (process.env.NODE_ENV !== "production") console.log("[dev] sign-in link:", link);
+  }
+
+  return { ok: true, data: LINK_SENT };
 }
