@@ -1,7 +1,9 @@
 -- Ryder Restore — core backend setup. Generated from schema.sql + seed.sql.
 -- Paste the whole file into the Supabase SQL editor and press Run.
 -- Then run supabase/manage.sql as a SEPARATE script.
--- Safe to re-run.
+-- For a new project only. Never re-run this on the live project: its policies
+-- predate admins.sql and would let any signed-in guest read every booking. If
+-- it does get re-run, run admins.sql, clients.sql and admin-panel.sql after.
 
 -- Ryder Restore — schema.
 -- Run once in the Supabase SQL editor, then run seed.sql.
@@ -150,8 +152,11 @@ begin
 end;
 $$;
 
-revoke all on function public.book_seats(text, text, text, text, int) from public;
-grant execute on function public.book_seats(text, text, text, text, int) to anon, authenticated;
+-- Confirms seats without payment, so only the server may call it. Guests book
+-- through hold_seats() in payments.sql.
+revoke all on function public.book_seats(text, text, text, text, int)
+  from public, anon, authenticated;
+grant execute on function public.book_seats(text, text, text, text, int) to service_role;
 
 -- --------------------------------------------------------------------- RLS
 -- Anonymous visitors read the roster and nothing else. Every write, and every

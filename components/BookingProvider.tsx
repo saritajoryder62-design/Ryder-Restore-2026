@@ -16,7 +16,7 @@ import {
   setSessionStatus as setSessionStatusAction,
   type ActionResult,
 } from "@/app/actions";
-import type { Booking, LocationId, SaunaLocation, Session } from "@/lib/data";
+import type { LocationId, SaunaLocation, Session } from "@/lib/data";
 
 interface NewBooking {
   sessionId: string;
@@ -29,7 +29,6 @@ interface NewBooking {
 interface BookingState {
   locations: SaunaLocation[];
   sessions: Session[];
-  bookings: Booking[];
   /** True once Supabase credentials are present; false while the seed roster stands in. */
   configured: boolean;
   /** A mutation is in flight or the server data is being refetched. */
@@ -39,7 +38,6 @@ interface BookingState {
   seatsTaken: (sessionId: string) => number;
   seatsLeft: (sessionId: string) => number;
   sessionById: (sessionId: string) => Session | undefined;
-  bookingsFor: (sessionId: string) => Booking[];
   /** Every session, soonest first. */
   upcoming: Session[];
   /** Holds the seats and returns the Stripe Checkout URL to send the guest to. */
@@ -67,21 +65,20 @@ export interface BookingProviderProps {
   locations: SaunaLocation[];
   sessions: Session[];
   seatsTaken: Record<string, number>;
-  bookings: Booking[];
   configured: boolean;
 }
 
 /**
  * Holds the roster fetched on the server and routes every write through a
  * server action. Postgres owns the seat count, so nothing here tries to
- * second-guess it — after a mutation we just refetch.
+ * second-guess it — after a mutation we just refetch. Guest details are not
+ * held here: the pages that show them load them themselves.
  */
 export function BookingProvider({
   children,
   locations,
   sessions,
   seatsTaken: taken,
-  bookings,
   configured,
 }: BookingProviderProps) {
   const router = useRouter();
@@ -110,11 +107,6 @@ export function BookingProvider({
       return Math.max(0, session.capacity - (taken[sessionId] ?? 0));
     },
     [sessionMap, taken],
-  );
-
-  const bookingsFor = useCallback(
-    (sessionId: string) => bookings.filter((b) => b.sessionId === sessionId),
-    [bookings],
   );
 
   const upcoming = useMemo(() => [...sessions].sort(byWhen), [sessions]);
@@ -160,14 +152,12 @@ export function BookingProvider({
     () => ({
       locations,
       sessions,
-      bookings,
       configured,
       pending,
       locationById: (id: string) => locationMap.get(id),
       seatsTaken,
       seatsLeft,
       sessionById: (id: string) => sessionMap.get(id),
-      bookingsFor,
       upcoming,
       startCheckout: beginCheckout,
       refundBooking,
@@ -177,14 +167,12 @@ export function BookingProvider({
     [
       locations,
       sessions,
-      bookings,
       configured,
       pending,
       locationMap,
       seatsTaken,
       seatsLeft,
       sessionMap,
-      bookingsFor,
       upcoming,
       beginCheckout,
       refundBooking,

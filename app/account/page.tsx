@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseConfigured } from "@/lib/supabase/env";
+import { getBookings } from "@/lib/roster";
 import { AccountSignIn } from "@/components/AccountSignIn";
 import { MyBookings } from "@/components/MyBookings";
 
@@ -26,6 +27,8 @@ export default async function AccountPage({
     email = user?.email?.toLowerCase() ?? null;
   }
 
+  const bookings = email ? await getBookings() : [];
+
   return (
     <div className="bg-bone">
       <section className="bg-ink pt-36 pb-20 md:pt-44 md:pb-24">
@@ -45,7 +48,7 @@ export default async function AccountPage({
 
       <div className="py-16 md:py-20">
         {email ? (
-          <MyBookings email={email} />
+          <MyBookings email={email} bookings={bookings} />
         ) : (
           <AccountSignIn expired={link === "expired"} googleFailed={link === "google"} />
         )}
