@@ -53,10 +53,14 @@ export async function proxy(request: NextRequest) {
       ? (await supabase.rpc("is_admin")).data === true
       : false;
 
+  // Signed in, but not on the admins list — usually a guest's Google account.
+  // The sign-in page says whose account this is and how to switch, where a
+  // quiet bounce to /account made the dashboard look like it had vanished.
   if (pathname.startsWith("/admin") && !isLogin && user && !isAdmin) {
     const redirect = request.nextUrl.clone();
-    redirect.pathname = "/account";
+    redirect.pathname = "/admin/login";
     redirect.search = "";
+    redirect.searchParams.set("next", pathname);
     return NextResponse.redirect(redirect);
   }
 

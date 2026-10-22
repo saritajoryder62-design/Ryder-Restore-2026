@@ -21,13 +21,13 @@ function manageHref(booking: Booking) {
 }
 
 /**
- * A signed-in guest's bookings. RLS already limits the roster's bookings to
- * this guest's own (or to everyone's, for the owner), so filtering by email
- * here only keeps the owner's personal view personal.
+ * A signed-in guest's bookings. RLS already limits these to this guest's own
+ * (or to everyone's, for the owner), so filtering by email here only keeps the
+ * owner's personal view personal.
  */
-export function MyBookings({ email }: { email: string }) {
+export function MyBookings({ email, bookings }: { email: string; bookings: Booking[] }) {
   const router = useRouter();
-  const { bookings, sessionById, locationById } = useBookings();
+  const { sessionById, locationById } = useBookings();
   const [signingOut, setSigningOut] = useState(false);
 
   const { upcoming, past } = useMemo(() => {

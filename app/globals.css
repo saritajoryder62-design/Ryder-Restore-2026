@@ -103,3 +103,42 @@ body {
     display: none;
   }
 }
+
+/* Confirmation dialogs lift in from the top layer. Entry animates wherever
+   @starting-style works; the exit only animates where display and overlay
+   can transition (Chromium) and is instant elsewhere, which is fine. */
+.confirm-dialog {
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.3s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+.confirm-dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+.confirm-dialog::backdrop {
+  background-color: rgb(15 12 10 / 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.3s;
+  transition-behavior: allow-discrete;
+}
+
+.confirm-dialog[open]::backdrop {
+  background-color: rgb(15 12 10 / 0.6);
+}
+
+@starting-style {
+  .confirm-dialog[open] {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+
+  .confirm-dialog[open]::backdrop {
+    background-color: rgb(15 12 10 / 0);
+  }
+}

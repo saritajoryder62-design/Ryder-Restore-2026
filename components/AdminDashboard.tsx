@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ChevronDown, Lock, LogOut, Plus, Unlock } from "lucide-react";
 import {
   PRICE_PER_SEAT,
@@ -23,6 +23,7 @@ import {
   nzToday,
 } from "@/lib/utils";
 import { useBookings } from "@/components/BookingProvider";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SeatBadge } from "@/components/SeatBadge";
 
 type LocationFilter = LocationId | "all";
@@ -33,22 +34,37 @@ const DAYS_AHEAD = 30;
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export function AdminDashboard() {
+/** For a server action that threw rather than returning an error. */
+const DID_NOT_SAVE = "That did not save. Try again in a moment.";
+
+/** Bookings come from the admin page, not the root layout, so guest details only load here. */
+export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
   const {
     locations,
     sessions,
-    bookings,
     configured,
     pending,
     seatsLeft,
     seatsTaken,
-    bookingsFor,
     locationById,
     upcoming,
     refundBooking,
     setSessionStatus,
     createSession,
   } = useBookings();
+
+  const bookingsBySession = useMemo(() => {
+    const map = new Map<string, Booking[]>();
+    for (const booking of bookings) {
+      map.set(booking.sessionId, [...(map.get(booking.sessionId) ?? []), booking]);
+    }
+    return map;
+  }, [bookings]);
+
+  const bookingsFor = useCallback(
+    (sessionId: string) => bookingsBySession.get(sessionId) ?? [],
+    [bookingsBySession],
+  );
 
   const today = useMemo(() => nzToday(), []);
   const lastDay = addDays(today, DAYS_AHEAD - 1);
@@ -424,6 +440,33 @@ function SessionRow({
   const taken = seatsTaken(session.id);
   // Unpaid holds clutter the list; they lapse on their own.
   const sessionBookings = bookingsFor(session.id).filter((b) => b.status !== "pending");
+  const confirmedBookings = sessionBookings.filter((b) => b.status === "confirmed");
+  const confirmedSeats = confirmedBookings.reduce((sum, b) => sum + b.seats, 0);
+
+  const place = location?.name ?? session.locationId;
+  const when = `${formatDate(session.date, { long: true })}, ${formatTime(session.start)}`;
+
+  const [refunding, setRefunding] = useState<Booking | null>(null);
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  const [toggling, setToggling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function changeStatus(status: Session["status"]) {
+    const result = await setSessionStatus(session.id, status).catch(() => null);
+    return result?.ok ? null : (result?.error ?? DID_NOT_SAVE);
+  }
+
+  async function toggleStatus() {
+    // Closing stops new bookings but leaves booked guests where they are, so
+    // say that out loud before it happens.
+    if (session.status === "open" && confirmedBookings.length > 0) {
+      setConfirmingClose(true);
+      return;
+    }
+    setToggling(true);
+    setError(await changeStatus(session.status === "open" ? "closed" : "open"));
+    setToggling(false);
+  }
 
   return (
     <li className="border-b border-clay">
@@ -433,7 +476,9 @@ function SessionRow({
           onClick={onToggle}
           aria-expanded={open}
           aria-controls={`bookings-${session.id}`}
-          className="flex min-w-0 flex-1 items-center gap-4 text-left"
+          // min-w-48 makes the seat badge and button wrap below on a phone
+          // instead of squeezing the session name into a sliver.
+          className="flex min-w-48 flex-1 items-center gap-4 text-left"
         >
           <ChevronDown
             className={cn(
@@ -464,26 +509,31 @@ function SessionRow({
             />
             <button
               type="button"
-              onClick={() =>
-                setSessionStatus(session.id, session.status === "open" ? "closed" : "open")
-              }
-              className="inline-flex items-center gap-2 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-stone hover:text-ink"
+              onClick={toggleStatus}
+              disabled={toggling}
+              className="inline-flex items-center gap-2 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-stone hover:text-ink disabled:opacity-60"
             >
               {session.status === "open" ? (
                 <>
                   <Lock className="size-3.5" strokeWidth={1.75} aria-hidden />
-                  Close
+                  Close bookings
                 </>
               ) : (
                 <>
                   <Unlock className="size-3.5" strokeWidth={1.75} aria-hidden />
-                  Reopen
+                  Reopen bookings
                 </>
               )}
             </button>
           </span>
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="-mt-1 pb-5 text-xs text-red-700">
+          {error}
+        </p>
+      )}
 
       {open && (
         <div id={`bookings-${session.id}`} className="pb-8">
@@ -529,7 +579,7 @@ function SessionRow({
                       !past && (
                         <button
                           type="button"
-                          onClick={() => refundBooking(booking.id)}
+                          onClick={() => setRefunding(booking)}
                           className="shrink-0 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-ember-700 hover:text-ink"
                         >
                           Refund
@@ -542,6 +592,49 @@ function SessionRow({
             </ul>
           )}
         </div>
+      )}
+
+      {refunding && (
+        <ConfirmDialog
+          title={`Refund ${refunding.name}?`}
+          confirmLabel={`Refund ${formatPrice(refunding.seats * PRICE_PER_SEAT)}`}
+          busyLabel="Refunding…"
+          cancelLabel="Keep booking"
+          onConfirm={async () => {
+            const result = await refundBooking(refunding.id);
+            return result.ok ? null : result.error;
+          }}
+          onClose={() => setRefunding(null)}
+        >
+          <p className="text-xs tracking-[0.1em] text-ink uppercase">
+            {refunding.reference} · {refunding.seats} {refunding.seats === 1 ? "seat" : "seats"} ·{" "}
+            {place}, {when}
+          </p>
+          <p>
+            If they paid online, {formatPrice(refunding.seats * PRICE_PER_SEAT)} goes back to their
+            card through Stripe. Either way the booking is marked refunded and the seat frees up.
+          </p>
+          <p>This cannot be undone, and they are not emailed about it.</p>
+        </ConfirmDialog>
+      )}
+
+      {confirmingClose && (
+        <ConfirmDialog
+          title={`Close bookings for ${place}?`}
+          confirmLabel="Close bookings"
+          busyLabel="Closing…"
+          cancelLabel="Keep open"
+          onConfirm={() => changeStatus("closed")}
+          onClose={() => setConfirmingClose(false)}
+        >
+          <p className="text-xs tracking-[0.1em] text-ink uppercase">{when}</p>
+          <p>
+            {confirmedBookings.length} {confirmedBookings.length === 1 ? "booking" : "bookings"} (
+            {confirmedSeats} {confirmedSeats === 1 ? "seat" : "seats"}) stay on this session.
+            Closing only stops new bookings. Booked guests are not emailed or refunded.
+          </p>
+          <p>To cancel the session, refund each guest first and let them know.</p>
+        </ConfirmDialog>
       )}
     </li>
   );

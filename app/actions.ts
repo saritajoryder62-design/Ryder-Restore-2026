@@ -152,7 +152,12 @@ export async function startCheckout(input: {
   }
 }
 
-/** Direct booking with no payment — used by the admin path, not the website. */
+/**
+ * Direct booking with no payment — the admin path, not the website. Server
+ * actions answer any direct POST, so the admin check lives here, and
+ * book_seats() is called with the service role key because the public key may
+ * no longer reach it (supabase/admin-panel.sql).
+ */
 export async function bookSeats(input: {
   sessionId: string;
   name: string;
@@ -160,6 +165,11 @@ export async function bookSeats(input: {
   phone: string;
   seats: number;
 }): Promise<ActionResult<Booking>> {
+  if (!(await requireAdmin())) return { ok: false, error: "Sign in to add bookings." };
+  if (!adminConfigured()) {
+    return { ok: false, error: "Manual bookings need SUPABASE_SERVICE_ROLE_KEY in .env." };
+  }
+
   const name = input.name?.trim() ?? "";
   const email = input.email?.trim().toLowerCase() ?? "";
   const phone = input.phone?.trim() ?? "";
@@ -172,7 +182,7 @@ export async function bookSeats(input: {
     return { ok: false, error: "Choose between 1 and 8 seats." };
   }
 
-  const supabase = await createClient();
+  const supabase = createAdminClient();
   const { data, error } = await supabase.rpc("book_seats", {
     p_session_id: input.sessionId,
     p_name: name,

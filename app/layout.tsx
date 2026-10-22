@@ -34,7 +34,6 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           locations={roster.locations}
           sessions={roster.sessions}
           seatsTaken={roster.seatsTaken}
-          bookings={roster.bookings}
           configured={roster.configured}
         >
           <a

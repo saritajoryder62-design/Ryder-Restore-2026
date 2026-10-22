@@ -2,7 +2,7 @@
  * Supabase connection checklist.
  *
  *   node supabase/check.mjs           read-only checks
- *   node supabase/check.mjs --book    also books a dummy seat end to end
+ *   node supabase/check.mjs --book    also holds a dummy seat end to end
  *
  * Uses the same publishable credentials the browser uses, so it exercises the
  * anonymous path exactly as a real visitor does: RLS included. Key values are
@@ -148,6 +148,8 @@ record(
 );
 
 // 6 ------------------------------------------------------------------- RPC
+// book_seats() confirms seats without taking payment, so the public key must
+// be refused. Guests book through hold_seats(), checked in section 9.
 const probe = await fetch(`${url}/rest/v1/rpc/book_seats`, {
   method: "POST",
   headers: { ...headers, "Content-Type": "application/json" },
@@ -160,14 +162,17 @@ const probe = await fetch(`${url}/rest/v1/rpc/book_seats`, {
   }),
 });
 const probeBody = await probe.text();
-// The function is wired up correctly when it rejects the bogus id by name.
-const rpcReady = probeBody.includes("SESSION_NOT_FOUND");
+const bookSeatsMissing = probeBody.includes("Could not find the function");
+const bookSeatsLocked =
+  probe.status === 401 || probe.status === 403 || probeBody.includes("permission denied");
 record(
-  rpcReady ? PASS : FAIL,
-  "Function public.book_seats() callable by anon",
-  rpcReady
-    ? "rejected an unknown session with SESSION_NOT_FOUND, as expected"
-    : `HTTP ${probe.status} ${probeBody.slice(0, 180)}`,
+  bookSeatsMissing ? FAIL : bookSeatsLocked ? PASS : FAIL,
+  "book_seats() is NOT callable by anon",
+  bookSeatsMissing
+    ? "function missing — run supabase/schema.sql"
+    : bookSeatsLocked
+      ? "anon is refused, as it must be"
+      : `anon reached it (HTTP ${probe.status}) — run supabase/admin-panel.sql`,
 );
 
 // 7 ------------------------------------------------- guest self-service RPCs
@@ -257,6 +262,7 @@ record(
 );
 
 // 9 ------------------------------------------------------------------ stripe
+let holdReady = false;
 for (const [fn, args] of [
   ["hold_seats", { p_session_id: "__connection_check__", p_name: "Check Script", p_email: "check@example.com", p_phone: "0211234567", p_seats: 1 }],
 ]) {
@@ -267,6 +273,7 @@ for (const [fn, args] of [
   });
   const text = await response.text();
   const wired = text.includes("SESSION_NOT_FOUND");
+  if (fn === "hold_seats") holdReady = wired;
   record(
     wired ? PASS : FAIL,
     `Function public.${fn}() callable by anon`,
@@ -343,9 +350,9 @@ record(
 let booking = null;
 
 if (!WANT_BOOKING) {
-  record(SKIP, "Dummy booking round trip", "pass --book to run it");
-} else if (!rpcReady || !availability.ok) {
-  record(SKIP, "Dummy booking round trip", "earlier checks failed");
+  record(SKIP, "Dummy hold round trip", "pass --book to run it");
+} else if (!holdReady || !availability.ok) {
+  record(SKIP, "Dummy hold round trip", "earlier checks failed");
 } else {
   const today = new Date().toISOString().slice(0, 10);
   const target = availability.body.find(
@@ -353,10 +360,12 @@ if (!WANT_BOOKING) {
   );
 
   if (!target) {
-    record(SKIP, "Dummy booking round trip", "no open future session with a free seat");
+    record(SKIP, "Dummy hold round trip", "no open future session with a free seat");
   } else {
     const before = target.seats_taken;
-    const response = await fetch(`${url}/rest/v1/rpc/book_seats`, {
+    // The same unpaid hold a guest gets on the way to Stripe, kept to a minute
+    // so the seat comes back on its own.
+    const response = await fetch(`${url}/rest/v1/rpc/hold_seats`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -365,18 +374,19 @@ if (!WANT_BOOKING) {
         p_email: "connection-check@example.test",
         p_phone: "0270000000",
         p_seats: 1,
+        p_hold_minutes: 1,
       }),
     });
     const text = await response.text();
 
     if (!response.ok) {
-      record(FAIL, "Dummy booking round trip", `HTTP ${response.status} ${text.slice(0, 180)}`);
+      record(FAIL, "Dummy hold round trip", `HTTP ${response.status} ${text.slice(0, 180)}`);
     } else {
       const row = JSON.parse(text);
       booking = Array.isArray(row) ? row[0] : row;
       record(
         PASS,
-        "Dummy booking round trip",
+        "Dummy hold round trip",
         `reference ${booking.reference} on ${target.session_id}`,
       );
 
@@ -390,7 +400,7 @@ if (!WANT_BOOKING) {
       const moved = taken === before + 1;
       record(
         moved ? PASS : FAIL,
-        "Seat count visible to anon after booking",
+        "Seat count visible to anon after hold",
         moved
           ? `seats_taken ${before} -> ${taken}`
           : `seats_taken stayed at ${taken} (expected ${before + 1}) — re-run the ` +
@@ -410,9 +420,9 @@ console.log(
 
 if (booking) {
   console.log(
-    "\nDummy row left in public.bookings. Remove it from the SQL editor with:\n" +
-      `  delete from public.bookings where reference = '${booking.reference}';\n` +
-      "or refund it from /admin.",
+    "\nDummy hold left in public.bookings. It stops holding the seat after a minute;\n" +
+      "remove the row from the SQL editor with:\n" +
+      `  delete from public.bookings where reference = '${booking.reference}';`,
   );
 }
 

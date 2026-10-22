@@ -18,7 +18,7 @@ const LINKS = [
   { href: "/account", label: "My bookings" },
 ];
 
-const DARK_HEADER_ROUTES = ["/", "/book", "/admin", "/account"];
+const DARK_HEADER_ROUTES = ["/", "/book", "/admin", "/admin/login", "/account"];
 
 export function Navbar() {
   const pathname = usePathname();
@@ -29,16 +29,31 @@ export function Navbar() {
   const [signedInAs, setSignedInAs] = useState<string | null | undefined>(
     supabaseConfigured() ? undefined : null,
   );
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     if (!supabaseConfigured()) return;
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => setSignedInAs(data.user?.email ?? null));
-    const { data } = supabase.auth.onAuthStateChange((_event, session) =>
-      setSignedInAs(session?.user?.email ?? null),
-    );
+
+    // The Admin link is only a signpost — proxy.ts guards /admin itself. The
+    // counter drops an answer that arrives after a newer sign-in or sign-out.
+    let latest = 0;
+    async function update(email: string | null) {
+      const call = ++latest;
+      setSignedInAs(email);
+      const admin = email ? (await supabase.rpc("is_admin")).data === true : false;
+      if (call === latest) setIsAdmin(admin);
+    }
+
+    supabase.auth.getUser().then(({ data }) => update(data.user?.email ?? null));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Supabase deadlocks if its own calls run inside this callback; defer.
+      setTimeout(() => update(session?.user?.email ?? null), 0);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  const links = isAdmin ? [...LINKS, { href: "/admin", label: "Admin" }] : LINKS;
 
   async function signInWithGoogle() {
     const { error } = await createClient().auth.signInWithOAuth({
@@ -112,7 +127,7 @@ export function Navbar() {
         </Link>
 
         <div className="hidden items-center gap-9 lg:flex">
-          {LINKS.map((link) => (
+          {links.map((link) => (
             <Link
               key={link.href}
               href={link.href}
@@ -227,7 +242,7 @@ export function Navbar() {
               </div>
 
               <div className="mt-14 flex flex-col gap-1">
-                {LINKS.map((link, index) => (
+                {links.map((link, index) => (
                   <motion.div
                     key={link.href}
                     initial={{ opacity: 0, x: 24 }}

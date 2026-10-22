@@ -16,8 +16,6 @@ export interface Roster {
   sessions: Session[];
   /** Confirmed seats per session id — public, and safe to send to the browser. */
   seatsTaken: Record<string, number>;
-  /** Customer rows. Empty unless the request carries a signed-in admin. */
-  bookings: Booking[];
   /** False when no Supabase credentials are set — the seed roster is standing in. */
   configured: boolean;
 }
@@ -33,7 +31,6 @@ function seedRoster(): Roster {
     locations: LOCATIONS,
     sessions: SEED_SESSIONS,
     seatsTaken,
-    bookings: SEED_BOOKINGS,
     configured: false,
   };
 }
@@ -84,23 +81,21 @@ function toLocation(row: LocationRow, sessions: Session[]): SaunaLocation {
 }
 
 /**
- * One round trip for everything the pages render. Bookings come back only for
- * signed-in admins — RLS drops them for anonymous visitors, it is not filtered
- * here.
+ * One round trip for the public roster every page renders. No customer data:
+ * the root layout calls this, so whatever it returns reaches every page.
  */
 export async function getRoster(): Promise<Roster> {
   if (!supabaseConfigured()) return seedRoster();
 
   const supabase = await createClient();
 
-  const [locationsResult, availabilityResult, bookingsResult] = await Promise.all([
+  const [locationsResult, availabilityResult] = await Promise.all([
     supabase.from("locations").select("*").order("sort_order"),
     supabase
       .from("session_availability")
       .select("*")
       .order("date")
       .order("start_time"),
-    supabase.from("bookings").select("*").order("created_at", { ascending: false }),
   ]);
 
   // Credentials are set but the tables are not there yet — schema.sql has not
@@ -126,11 +121,26 @@ export async function getRoster(): Promise<Roster> {
     ),
     sessions,
     seatsTaken,
-    // A permissions error here just means "not an admin", which is the normal
-    // case on the public pages.
-    bookings: bookingsResult.error
-      ? []
-      : ((bookingsResult.data ?? []) as BookingRow[]).map(toBooking),
     configured: true,
   };
+}
+
+/**
+ * Customer rows, for the pages that show them. RLS decides what comes back:
+ * every booking for an admin, their own for a signed-in guest, none for
+ * anyone else — nothing is filtered here.
+ */
+export async function getBookings(): Promise<Booking[]> {
+  if (!supabaseConfigured()) return SEED_BOOKINGS;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("bookings")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  // RLS answers visitors with no rows, not an error, so an error here means
+  // the bookings table itself is missing. Show nothing rather than crash.
+  if (error) return [];
+  return ((data ?? []) as BookingRow[]).map(toBooking);
 }

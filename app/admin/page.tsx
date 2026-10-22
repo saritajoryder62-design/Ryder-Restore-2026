@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import { AdminDashboard } from "@/components/AdminDashboard";
+import { getBookings } from "@/lib/roster";
 
 export const metadata: Metadata = {
   title: "Admin — Ryder Restore",
   description: "Manage the sauna roster: sessions, seats, bookings and refunds.",
 };
 
-export default function AdminPage() {
+export default async function AdminPage() {
+  // proxy.ts has already checked this is an admin, so RLS returns every booking.
+  const bookings = await getBookings();
+
   return (
     <div className="bg-bone">
       <section className="bg-ink pt-36 pb-28 md:pt-44 md:pb-32">
@@ -22,7 +26,7 @@ export default function AdminPage() {
         </div>
       </section>
 
-      <AdminDashboard />
+      <AdminDashboard bookings={bookings} />
     </div>
   );
 }
