@@ -249,31 +249,47 @@ export function guestConfirmation(context: BookingEmailContext): Email {
   };
 }
 
-export function guestCancellation(context: BookingEmailContext, refunded = false): Email {
+/**
+ * `byUs` is a cancellation made from the admin dashboard rather than by the
+ * guest, so the wording owns it and the refund was the owner's call, not the
+ * 24-hour rule.
+ */
+export function guestCancellation(
+  context: BookingEmailContext,
+  refunded = false,
+  byUs = false,
+): Email {
   const { booking, session, location } = context;
+  const heading = byUs ? "We have cancelled your booking." : "That seat is released.";
 
   return {
     subject: `Booking cancelled — ${booking.reference}`,
     html: shell({
       preheader: `Your seat at ${location.name} on ${formatDate(session.date)} has been released.`,
       eyebrow: "Booking cancelled",
-      heading: "That seat is released.",
-      lede: "No hard feelings — the fire will be lit again soon.",
+      heading,
+      lede: byUs
+        ? "Sorry for the change of plans. We hope to see you by the fire another time."
+        : "No hard feelings — the fire will be lit again soon.",
       reference: booking.reference,
       rows: baseRows(context),
       cta: { href: `${siteUrl()}/book`, label: "Book another session" },
       note: refunded
         ? "Your payment has been refunded in full. It usually lands back on your card within five to ten working days."
-        : "This booking was cancelled inside 24 hours of the session, so the payment has not been refunded automatically. Reply to this email if you would like us to take another look.",
+        : byUs
+          ? "Reply to this email if you have any questions about your payment."
+          : "This booking was cancelled inside 24 hours of the session, so the payment has not been refunded automatically. Reply to this email if you would like us to take another look.",
     }),
     text: plain([
-      "That seat is released.",
+      heading,
       "",
       `Cancelled booking: ${booking.reference}`,
       `Was: ${location.name}, ${when(session)}`,
       refunded
         ? "Refunded in full — allow five to ten working days."
-        : "Cancelled inside 24 hours, so no automatic refund.",
+        : byUs
+          ? "Reply to this email with any questions about your payment."
+          : "Cancelled inside 24 hours, so no automatic refund.",
       "",
       `Book again: ${siteUrl()}/book`,
     ]),

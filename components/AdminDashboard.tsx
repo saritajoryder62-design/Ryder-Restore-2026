@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, Lock, LogOut, Plus, Unlock } from "lucide-react";
 import {
   PRICE_PER_SEAT,
@@ -34,8 +34,30 @@ const DAYS_AHEAD = 30;
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
+/** How many "Coming up" cards sit above the calendar. */
+const NEXT_UP = 4;
+
+/** Active bookings first, then holds, then the ones that are gone. */
+const STATUS_ORDER: Record<Booking["status"], number> = {
+  confirmed: 0,
+  pending: 1,
+  cancelled: 2,
+  refunded: 3,
+};
+
 /** For a server action that threw rather than returning an error. */
 const DID_NOT_SAVE = "That did not save. Try again in a moment.";
+
+type CancelBooking = (
+  bookingId: string,
+  options: { refund: boolean; notify: boolean },
+) => Promise<ActionResult<null>>;
+
+type MoveBooking = (
+  bookingId: string,
+  newSessionId: string,
+  options: { notify: boolean },
+) => Promise<ActionResult<null>>;
 
 /** Bookings come from the admin page, not the root layout, so guest details only load here. */
 export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
@@ -48,7 +70,8 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
     seatsTaken,
     locationById,
     upcoming,
-    refundBooking,
+    cancelBookingAsAdmin,
+    moveBookingAsAdmin,
     setSessionStatus,
     createSession,
   } = useBookings();
@@ -72,8 +95,15 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
   const [view, setView] = useState<View>("upcoming");
   const [locationFilter, setLocationFilter] = useState<LocationFilter>("all");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  // Sessions the admin has opened or closed by hand. Anything not in here
+  // falls back to its default: open when it has bookings on the day sheet.
+  const [openState, setOpenState] = useState<Record<string, boolean>>({});
   const [showNew, setShowNew] = useState(false);
+  const daySheetRef = useRef<HTMLDivElement>(null);
+
+  const isOpen = (session: Session, byDefault: boolean) => openState[session.id] ?? byDefault;
+  const toggle = (session: Session, open: boolean) =>
+    setOpenState((state) => ({ ...state, [session.id]: !open }));
 
   const visible = useMemo(
     () =>
@@ -115,6 +145,33 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
   const day = selectedDay ?? (byDay.has(today) ? today : firstBusyDay);
   const daySessions = byDay.get(day) ?? [];
 
+  const dayBookings = daySessions
+    .flatMap((session) => bookingsFor(session.id))
+    .filter((booking) => booking.status === "confirmed");
+  const daySeats = dayBookings.reduce((sum, booking) => sum + booking.seats, 0);
+  const dayCapacity = daySessions
+    .filter((session) => session.status === "open")
+    .reduce((sum, session) => sum + session.capacity, 0);
+
+  /** The next few sessions still taking bookings, soonest first. */
+  const nextOpen = useMemo(
+    () =>
+      visible.filter((session) => session.status === "open" && session.date >= today).slice(0, NEXT_UP),
+    [visible, today],
+  );
+
+  function selectDay(date: string) {
+    setSelectedDay(date);
+    setOpenState({});
+  }
+
+  /** From a "Coming up" card: jump to its day with that session open. */
+  function showSession(session: Session) {
+    setSelectedDay(session.date);
+    setOpenState({ [session.id]: true });
+    daySheetRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   /** Past sessions that had anyone booked, most recent first. */
   const pastRows = useMemo(
     () =>
@@ -136,7 +193,10 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
     seatsLeft,
     seatsTaken,
     bookingsFor,
-    refundBooking,
+    sessions: upcoming,
+    today,
+    cancelBooking: cancelBookingAsAdmin,
+    moveBooking: moveBookingAsAdmin,
     setSessionStatus,
   };
 
@@ -178,7 +238,7 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
                 aria-selected={view === tab.id}
                 onClick={() => {
                   setView(tab.id);
-                  setExpanded(null);
+                  setOpenState({});
                 }}
                 className={cn(
                   "rounded-full px-5 py-2 text-sm transition-colors",
@@ -238,6 +298,44 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
 
         {view === "upcoming" ? (
           <>
+            {nextOpen.length > 0 && (
+              <div className="mt-10">
+                <h2 className="text-xs tracking-[0.12em] text-stone uppercase">Coming up</h2>
+                <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  {nextOpen.map((session) => {
+                    const booked = bookingsFor(session.id).filter((b) => b.status === "confirmed");
+                    return (
+                      <li key={session.id}>
+                        <button
+                          type="button"
+                          onClick={() => showSession(session)}
+                          className="flex h-full w-full flex-col rounded-2xl border border-clay bg-linen/50 p-5 text-left transition-colors hover:border-stone"
+                        >
+                          <span className="truncate font-display text-lg font-light text-ink">
+                            {locationById(session.locationId)?.name ?? session.locationId}
+                          </span>
+                          <span className="mt-1 text-xs text-stone">
+                            {session.date === today ? "Today" : formatDate(session.date)} ·{" "}
+                            {formatTime(session.start)}
+                          </span>
+                          <span className="mt-5 flex flex-wrap items-center justify-between gap-2">
+                            <SeatBadge
+                              left={seatsLeft(session.id)}
+                              capacity={session.capacity}
+                              tone="light"
+                            />
+                            <span className="text-xs text-stone">
+                              {booked.length} {booked.length === 1 ? "booking" : "bookings"}
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
             <div className="mt-10" aria-label="Calendar, next 30 days">
               <div className="grid grid-cols-7 gap-1.5 md:gap-2" aria-hidden>
                 {WEEKDAYS.map((name) => (
@@ -259,16 +357,13 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
                     selected={date === day}
                     sessions={byDay.get(date) ?? []}
                     seatsTaken={seatsTaken}
-                    onSelect={() => {
-                      setSelectedDay(date);
-                      setExpanded(null);
-                    }}
+                    onSelect={() => selectDay(date)}
                   />
                 ))}
               </div>
             </div>
 
-            <div className="mt-12">
+            <div ref={daySheetRef} className="mt-12 scroll-mt-28">
               <h2 className="font-display text-2xl font-light text-ink">
                 {formatDate(day, { long: true })}
                 {day === today && <span className="ml-3 text-base text-stone">Today</span>}
@@ -276,20 +371,28 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
               <p className="mt-2 text-xs text-stone" aria-live="polite">
                 {daySessions.length === 0
                   ? "No sessions on this day."
-                  : `${daySessions.length} ${daySessions.length === 1 ? "session" : "sessions"}. Open one to see who is booked.`}
+                  : [
+                      `${daySessions.length} ${daySessions.length === 1 ? "session" : "sessions"}`,
+                      `${dayBookings.length} ${dayBookings.length === 1 ? "booking" : "bookings"}`,
+                      `${daySeats} of ${dayCapacity} seats booked`,
+                      formatPrice(daySeats * PRICE_PER_SEAT),
+                    ].join(" · ")}
                 {pending && " · saving…"}
               </p>
 
               <ul className="mt-4 border-t border-clay">
-                {daySessions.map((session) => (
-                  <SessionRow
-                    key={session.id}
-                    session={session}
-                    open={expanded === session.id}
-                    onToggle={() => setExpanded(expanded === session.id ? null : session.id)}
-                    {...rowProps}
-                  />
-                ))}
+                {daySessions.map((session) => {
+                  const open = isOpen(session, bookingsFor(session.id).length > 0);
+                  return (
+                    <SessionRow
+                      key={session.id}
+                      session={session}
+                      open={open}
+                      onToggle={() => toggle(session, open)}
+                      {...rowProps}
+                    />
+                  );
+                })}
               </ul>
             </div>
           </>
@@ -299,16 +402,19 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
               {pastRows.length} past {pastRows.length === 1 ? "session" : "sessions"} with bookings
             </p>
             <ul className="mt-4 border-t border-clay">
-              {pastRows.map((session) => (
-                <SessionRow
-                  key={session.id}
-                  session={session}
-                  open={expanded === session.id}
-                  onToggle={() => setExpanded(expanded === session.id ? null : session.id)}
-                  past
-                  {...rowProps}
-                />
-              ))}
+              {pastRows.map((session) => {
+                const open = isOpen(session, false);
+                return (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    open={open}
+                    onToggle={() => toggle(session, open)}
+                    past
+                    {...rowProps}
+                  />
+                );
+              })}
             </ul>
             {pastRows.length === 0 && (
               <p className="mt-8 rounded-2xl border border-dashed border-clay p-8 text-center text-sm text-stone">
@@ -422,7 +528,10 @@ function SessionRow({
   seatsLeft,
   seatsTaken,
   bookingsFor,
-  refundBooking,
+  sessions,
+  today,
+  cancelBooking,
+  moveBooking,
   setSessionStatus,
 }: {
   session: Session;
@@ -433,20 +542,29 @@ function SessionRow({
   seatsLeft: (sessionId: string) => number;
   seatsTaken: (sessionId: string) => number;
   bookingsFor: (sessionId: string) => Booking[];
-  refundBooking: (bookingId: string) => Promise<ActionResult<null>>;
+  /** Every session, soonest first: where a booking can be moved to. */
+  sessions: Session[];
+  today: string;
+  cancelBooking: CancelBooking;
+  moveBooking: MoveBooking;
   setSessionStatus: (sessionId: string, status: Session["status"]) => Promise<ActionResult<null>>;
 }) {
   const location = locationById(session.locationId);
   const taken = seatsTaken(session.id);
-  // Unpaid holds clutter the list; they lapse on their own.
-  const sessionBookings = bookingsFor(session.id).filter((b) => b.status !== "pending");
+  // Unpaid holds stay on the list, greyed out, so a booking that was never
+  // paid for does not look like it vanished.
+  const sessionBookings = [...bookingsFor(session.id)].sort(
+    (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status],
+  );
   const confirmedBookings = sessionBookings.filter((b) => b.status === "confirmed");
   const confirmedSeats = confirmedBookings.reduce((sum, b) => sum + b.seats, 0);
+  const inactiveCount = sessionBookings.length - confirmedBookings.length;
 
   const place = location?.name ?? session.locationId;
   const when = `${formatDate(session.date, { long: true })}, ${formatTime(session.start)}`;
 
-  const [refunding, setRefunding] = useState<Booking | null>(null);
+  const [cancelling, setCancelling] = useState<Booking | null>(null);
+  const [moving, setMoving] = useState<Booking | null>(null);
   const [confirmingClose, setConfirmingClose] = useState(false);
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -538,8 +656,9 @@ function SessionRow({
       {open && (
         <div id={`bookings-${session.id}`} className="pb-8">
           <p className="text-xs text-stone">
-            {taken} of {session.capacity} seats taken · {sessionBookings.length}{" "}
-            {sessionBookings.length === 1 ? "booking" : "bookings"}
+            {taken} of {session.capacity} seats taken · {confirmedBookings.length}{" "}
+            {confirmedBookings.length === 1 ? "booking" : "bookings"}
+            {inactiveCount > 0 && ` · ${inactiveCount} not active`}
           </p>
 
           {sessionBookings.length === 0 ? (
@@ -554,37 +673,63 @@ function SessionRow({
                   <li
                     key={booking.id}
                     className={cn(
-                      "flex items-start justify-between gap-5 rounded-2xl border border-clay bg-linen/40 p-5",
+                      "rounded-2xl border border-clay bg-linen/40 p-5",
                       inactive && "opacity-60",
                     )}
                   >
-                    <div className="min-w-0">
-                      <p className={cn("truncate text-sm text-ink", inactive && "line-through")}>
-                        {booking.name}
-                      </p>
-                      <p className="mt-1 truncate text-xs text-stone">{booking.email}</p>
-                      <p className="mt-0.5 text-xs text-stone">{booking.phone}</p>
-                      <p className="mt-2.5 text-xs tracking-[0.1em] text-ink uppercase">
-                        {booking.reference} · {booking.seats}{" "}
-                        {booking.seats === 1 ? "seat" : "seats"} ·{" "}
-                        {formatPrice(booking.seats * PRICE_PER_SEAT)}
-                      </p>
+                    <div className="flex items-start justify-between gap-5">
+                      <div className="min-w-0">
+                        <p className={cn("truncate text-sm text-ink", inactive && "line-through")}>
+                          {booking.name}
+                        </p>
+                        <a
+                          href={`mailto:${booking.email}`}
+                          className="mt-1 block truncate text-xs text-stone transition-colors hover:text-ink"
+                        >
+                          {booking.email}
+                        </a>
+                        <a
+                          href={`tel:${booking.phone.replace(/\s+/g, "")}`}
+                          className="mt-0.5 block text-xs text-stone transition-colors hover:text-ink"
+                        >
+                          {booking.phone}
+                        </a>
+                        <p className="mt-2.5 text-xs tracking-[0.1em] text-ink uppercase">
+                          {booking.reference} · {booking.seats}{" "}
+                          {booking.seats === 1 ? "seat" : "seats"} ·{" "}
+                          {formatPrice(booking.seats * PRICE_PER_SEAT)}
+                        </p>
+                        {!inactive && (
+                          <p className="mt-1 text-xs text-stone">
+                            {booking.paidOnline ? "Paid online" : "Not paid online"}
+                          </p>
+                        )}
+                      </div>
+
+                      {inactive && (
+                        <span className="shrink-0 rounded-full border border-clay px-3 py-1 text-xs text-stone capitalize">
+                          {statusLabel(booking)}
+                        </span>
+                      )}
                     </div>
 
-                    {inactive ? (
-                      <span className="shrink-0 rounded-full border border-clay px-3 py-1 text-xs text-stone capitalize">
-                        {booking.status}
-                      </span>
-                    ) : (
-                      !past && (
+                    {!inactive && !past && (
+                      <div className="mt-4 flex flex-wrap gap-2">
                         <button
                           type="button"
-                          onClick={() => setRefunding(booking)}
-                          className="shrink-0 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-ember-700 hover:text-ink"
+                          onClick={() => setMoving(booking)}
+                          className="rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-stone hover:text-ink"
                         >
-                          Refund
+                          Move
                         </button>
-                      )
+                        <button
+                          type="button"
+                          onClick={() => setCancelling(booking)}
+                          className="rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-ember-700 hover:text-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     )}
                   </li>
                 );
@@ -594,28 +739,26 @@ function SessionRow({
         </div>
       )}
 
-      {refunding && (
-        <ConfirmDialog
-          title={`Refund ${refunding.name}?`}
-          confirmLabel={`Refund ${formatPrice(refunding.seats * PRICE_PER_SEAT)}`}
-          busyLabel="Refunding…"
-          cancelLabel="Keep booking"
-          onConfirm={async () => {
-            const result = await refundBooking(refunding.id);
-            return result.ok ? null : result.error;
-          }}
-          onClose={() => setRefunding(null)}
-        >
-          <p className="text-xs tracking-[0.1em] text-ink uppercase">
-            {refunding.reference} · {refunding.seats} {refunding.seats === 1 ? "seat" : "seats"} ·{" "}
-            {place}, {when}
-          </p>
-          <p>
-            If they paid online, {formatPrice(refunding.seats * PRICE_PER_SEAT)} goes back to their
-            card through Stripe. Either way the booking is marked refunded and the seat frees up.
-          </p>
-          <p>This cannot be undone, and they are not emailed about it.</p>
-        </ConfirmDialog>
+      {cancelling && (
+        <CancelBookingDialog
+          booking={cancelling}
+          where={`${place}, ${when}`}
+          onCancel={(options) => cancelBooking(cancelling.id, options)}
+          onClose={() => setCancelling(null)}
+        />
+      )}
+
+      {moving && (
+        <MoveBookingDialog
+          booking={moving}
+          where={`${place}, ${when}`}
+          sessions={sessions}
+          today={today}
+          seatsLeft={seatsLeft}
+          locationById={locationById}
+          onMove={(sessionId, options) => moveBooking(moving.id, sessionId, options)}
+          onClose={() => setMoving(null)}
+        />
       )}
 
       {confirmingClose && (
@@ -633,10 +776,200 @@ function SessionRow({
             {confirmedSeats} {confirmedSeats === 1 ? "seat" : "seats"}) stay on this session.
             Closing only stops new bookings. Booked guests are not emailed or refunded.
           </p>
-          <p>To cancel the session, refund each guest first and let them know.</p>
+          <p>
+            To cancel the session, cancel or move each guest first. You can refund and email them
+            from there.
+          </p>
         </ConfirmDialog>
       )}
     </li>
+  );
+}
+
+/** "Paying now" while a hold is live, "Not paid" once it has lapsed. */
+function statusLabel(booking: Booking) {
+  if (booking.status !== "pending") return booking.status;
+  const live = booking.holdExpiresAt && Date.parse(booking.holdExpiresAt) > Date.now();
+  return live ? "Paying now" : "Not paid";
+}
+
+function CancelBookingDialog({
+  booking,
+  where,
+  onCancel,
+  onClose,
+}: {
+  booking: Booking;
+  where: string;
+  onCancel: (options: { refund: boolean; notify: boolean }) => Promise<ActionResult<null>>;
+  onClose: () => void;
+}) {
+  const amount = formatPrice(booking.seats * PRICE_PER_SEAT);
+  // No default when there is money to give back: the admin has to choose.
+  const [refund, setRefund] = useState<boolean | null>(booking.paidOnline ? null : false);
+  const [notify, setNotify] = useState(true);
+  const radioName = useId();
+
+  return (
+    <ConfirmDialog
+      title={`Cancel ${booking.name}'s booking?`}
+      confirmLabel={refund ? `Cancel and refund ${amount}` : "Cancel booking"}
+      busyLabel="Cancelling…"
+      cancelLabel="Keep booking"
+      onConfirm={async () => {
+        if (refund === null) return "Choose whether to refund them first.";
+        const result = await onCancel({ refund, notify });
+        return result.ok ? null : result.error;
+      }}
+      onClose={onClose}
+    >
+      <p className="text-xs tracking-[0.1em] text-ink uppercase">
+        {booking.reference} · {booking.seats} {booking.seats === 1 ? "seat" : "seats"} · {where}
+      </p>
+
+      {booking.paidOnline ? (
+        <fieldset className="space-y-2.5">
+          <legend className="mb-2.5 text-ink">Refund their payment?</legend>
+          <label className="flex items-center gap-3">
+            <input
+              type="radio"
+              name={radioName}
+              checked={refund === true}
+              onChange={() => setRefund(true)}
+              className="size-4 accent-ember-700"
+            />
+            Yes, refund {amount} to their card
+          </label>
+          <label className="flex items-center gap-3">
+            <input
+              type="radio"
+              name={radioName}
+              checked={refund === false}
+              onChange={() => setRefund(false)}
+              className="size-4 accent-ember-700"
+            />
+            No, keep the payment
+          </label>
+        </fieldset>
+      ) : (
+        <p>They did not pay online, so there is nothing to refund through Stripe.</p>
+      )}
+
+      <label className="flex items-center gap-3">
+        <input
+          type="checkbox"
+          checked={notify}
+          onChange={(event) => setNotify(event.target.checked)}
+          className="size-4 accent-ember-700"
+        />
+        Email {booking.name} to let them know
+      </label>
+
+      <p>The seats free up straight away. This cannot be undone.</p>
+    </ConfirmDialog>
+  );
+}
+
+function MoveBookingDialog({
+  booking,
+  where,
+  sessions,
+  today,
+  seatsLeft,
+  locationById,
+  onMove,
+  onClose,
+}: {
+  booking: Booking;
+  where: string;
+  sessions: Session[];
+  today: string;
+  seatsLeft: (sessionId: string) => number;
+  locationById: (id: string) => SaunaLocation | undefined;
+  onMove: (sessionId: string, options: { notify: boolean }) => Promise<ActionResult<null>>;
+  onClose: () => void;
+}) {
+  const [target, setTarget] = useState("");
+  const [notify, setNotify] = useState(true);
+  const selectId = useId();
+
+  const current = sessions.find((s) => s.id === booking.sessionId);
+
+  // Open sessions with room for the whole booking, grouped by location with
+  // the one they are booked at first.
+  const groups = useMemo(() => {
+    const map = new Map<string, Session[]>();
+    for (const session of sessions) {
+      if (session.id === booking.sessionId || session.status !== "open") continue;
+      if (session.date < today || seatsLeft(session.id) < booking.seats) continue;
+      map.set(session.locationId, [...(map.get(session.locationId) ?? []), session]);
+    }
+    return [...map.entries()].sort(
+      ([a], [b]) => Number(b === current?.locationId) - Number(a === current?.locationId),
+    );
+  }, [sessions, booking, today, seatsLeft, current?.locationId]);
+
+  return (
+    <ConfirmDialog
+      title={`Move ${booking.name}?`}
+      confirmLabel="Move booking"
+      busyLabel="Moving…"
+      cancelLabel="Keep as is"
+      onConfirm={async () => {
+        if (!target) return "Pick the session to move them to.";
+        const result = await onMove(target, { notify });
+        return result.ok ? null : result.error;
+      }}
+      onClose={onClose}
+    >
+      <p className="text-xs tracking-[0.1em] text-ink uppercase">
+        {booking.reference} · {booking.seats} {booking.seats === 1 ? "seat" : "seats"} · now{" "}
+        {where}
+      </p>
+
+      {groups.length === 0 ? (
+        <p>
+          No other open session has {booking.seats} free {booking.seats === 1 ? "seat" : "seats"}.
+          Add a session first, then move them.
+        </p>
+      ) : (
+        <div>
+          <label htmlFor={selectId} className="block text-xs tracking-[0.08em] text-stone uppercase">
+            Move to
+          </label>
+          <select
+            id={selectId}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
+            className="mt-2.5 w-full rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
+          >
+            <option value="">Choose a session</option>
+            {groups.map(([locationId, list]) => (
+              <optgroup key={locationId} label={locationById(locationId)?.name ?? locationId}>
+                {list.map((session) => (
+                  <option key={session.id} value={session.id}>
+                    {formatDate(session.date)} · {formatTime(session.start)} ·{" "}
+                    {seatsLeft(session.id)} left
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <label className="flex items-center gap-3">
+        <input
+          type="checkbox"
+          checked={notify}
+          onChange={(event) => setNotify(event.target.checked)}
+          className="size-4 accent-ember-700"
+        />
+        Email {booking.name} the new time
+      </label>
+
+      <p>Their payment stays as it is, and the reference does not change.</p>
+    </ConfirmDialog>
   );
 }
 

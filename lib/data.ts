@@ -46,6 +46,10 @@ export interface Booking {
   seats: number;
   status: "pending" | "confirmed" | "refunded" | "cancelled";
   reference: string;
+  /** Admin roster only: paid through Stripe, so a refund can go back to the card. */
+  paidOnline?: boolean;
+  /** Admin roster only: when an unpaid hold lapses. */
+  holdExpiresAt?: string | null;
 }
 
 export const LOCATIONS: SaunaLocation[] = [

@@ -61,6 +61,8 @@ function toBooking(row: BookingRow): Booking {
     seats: row.seats,
     status: row.status,
     reference: row.reference,
+    paidOnline: Boolean(row.stripe_payment_intent),
+    holdExpiresAt: row.expires_at ?? null,
   };
 }
 
