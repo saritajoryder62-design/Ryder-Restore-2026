@@ -385,41 +385,98 @@ async function requireAdmin() {
   return isAdmin === true ? supabase : null;
 }
 
-export async function refundBooking(bookingId: string): Promise<ActionResult<null>> {
+/** A confirmed booking by row id, read as the signed-in admin. */
+async function activeBooking(
+  supabase: NonNullable<Awaited<ReturnType<typeof requireAdmin>>>,
+  bookingId: string,
+): Promise<ActionResult<BookingRow>> {
+  const { data, error } = await supabase.from("bookings").select("*").eq("id", bookingId).single();
+  if (error || !data) return { ok: false, error: "That booking is no longer on the roster." };
+
+  const row = data as BookingRow;
+  if (row.status !== "confirmed") return { ok: false, error: "That booking is no longer active." };
+  return { ok: true, data: row };
+}
+
+/**
+ * Cancels from the dashboard. Unlike a guest cancelling, there is no 24-hour
+ * rule: the admin says whether the money goes back. Reuses the guest's
+ * cancel_booking() with the booking's own reference and email, so both paths
+ * share one set of checks.
+ */
+export async function cancelBookingAsAdmin(
+  bookingId: string,
+  options: { refund: boolean; notify: boolean },
+): Promise<ActionResult<null>> {
   const supabase = await requireAdmin();
   if (!supabase) return { ok: false, error: "Sign in to change bookings." };
 
-  // Find the reference first: refunding real money needs the Stripe payment
-  // intent, which is keyed off the booking, not the row id.
-  const { data: existing } = await supabase
-    .from("bookings")
-    .select("reference")
-    .eq("id", bookingId)
-    .single();
+  const found = await activeBooking(supabase, bookingId);
+  if (!found.ok) return found;
+  const row = found.data;
 
-  const reference = (existing as { reference?: string } | null)?.reference;
-
-  if (reference && stripeConfigured()) {
+  // Money first: if Stripe says no, the booking is left exactly as it was.
+  let refunded = false;
+  if (options.refund && row.stripe_payment_intent && stripeConfigured()) {
     try {
-      const refunded = await refundBookingPayment(reference);
-      // mark_refunded already set the status when money actually moved.
-      if (refunded) {
-        refreshRoster();
-        return { ok: true, data: null };
-      }
+      // mark_refunded sets the status, so no cancel_booking() call is needed after.
+      refunded = await refundBookingPayment(row.reference);
     } catch (cause) {
-      console.error("stripe refund failed for", reference, cause);
-      return { ok: false, error: "Stripe refused that refund. Check the Stripe dashboard." };
+      console.error("stripe refund failed for", row.reference, cause);
+      return {
+        ok: false,
+        error: "Stripe refused that refund, so nothing was changed. Check the Stripe dashboard.",
+      };
     }
   }
 
-  // Nothing was paid through Stripe, so this is bookkeeping only.
-  const { error } = await supabase
-    .from("bookings")
-    .update({ status: "refunded" })
-    .eq("id", bookingId);
+  if (!refunded) {
+    const { error } = await supabase.rpc("cancel_booking", {
+      p_reference: row.reference,
+      p_email: row.email,
+    });
+    if (error) {
+      console.error("admin cancel_booking failed:", error.code, error.message);
+      return { ok: false, error: manageError(error.message) };
+    }
+  }
 
-  if (error) return { ok: false, error: error.message };
+  if (options.notify) await sendBookingCancelled(toBooking(row), { refunded, byUs: true });
+  refreshRoster();
+  return { ok: true, data: null };
+}
+
+/** Moves a booking to another session. The payment stays as it is. */
+export async function moveBookingAsAdmin(
+  bookingId: string,
+  newSessionId: string,
+  options: { notify: boolean },
+): Promise<ActionResult<null>> {
+  const supabase = await requireAdmin();
+  if (!supabase) return { ok: false, error: "Sign in to change bookings." };
+  if (!newSessionId) return { ok: false, error: "Pick the session to move them to." };
+
+  const found = await activeBooking(supabase, bookingId);
+  if (!found.ok) return found;
+  const row = found.data;
+
+  const { data, error } = await supabase.rpc("reschedule_booking", {
+    p_reference: row.reference,
+    p_email: row.email,
+    p_new_session_id: newSessionId,
+  });
+
+  if (error) {
+    console.error("admin reschedule_booking failed:", error.code, error.message);
+    return { ok: false, error: manageError(error.message) };
+  }
+
+  const moved = firstRow(data);
+  if (!moved) return { ok: false, error: "We could not move that booking. Try again in a moment." };
+
+  if (options.notify) {
+    await sendBookingRescheduled(toBooking(moved), row.session_id, { byUs: true });
+  }
   refreshRoster();
   return { ok: true, data: null };
 }

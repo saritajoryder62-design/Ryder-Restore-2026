@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ryder Restore — status 6 Oct 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Manrope:wght@300;600&display=swap" rel="stylesheet">
+<style>
+@page { size: A4; margin: 12mm 13mm; }
+:root {
+  --ink: #0f0c0a; --muted: #6b5f55; --rule: #e1d4c3; --wash: #f7f2ec;
+  --accent: #a9481a;
+  --done: #3f6b45; --waiting: #94631f; --blocked: #93261f;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #fff; font: 9.1pt/1.42 Inter, Arial, sans-serif; }
+h1 { font: 300 19pt/1.1 Manrope, Arial, sans-serif; margin: 0; }
+h2 { font: 600 8pt/1 Manrope, Arial, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 10px 0 5px; }
+p { margin: 0 0 4px; }
+.eyebrow { font: 600 7.5pt Manrope, Arial; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.lede { margin-top: 5px; color: #2a231e; }
+.strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 9px; }
+.cell { border: 1px solid var(--rule); border-radius: 6px; padding: 5px 7px; break-inside: avoid; }
+.cell b { display: block; font-size: 8.3pt; }
+.cell span { font-size: 7.7pt; color: var(--muted); }
+.cell .tag { display: inline-block; font: 600 6.8pt Inter; letter-spacing: .06em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; color: #fff; margin-bottom: 2px; }
+.live { background: var(--done); } .wait { background: var(--waiting); } .block { background: var(--blocked); } .no { background: var(--muted); }
+ol, ul { margin: 0; padding-left: 16px; }
+li { margin-bottom: 3px; break-inside: avoid; }
+code { font: 8pt Consolas, monospace; background: var(--wash); padding: 0 3px; border-radius: 2px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.box { background: var(--wash); border-left: 3px solid var(--accent); padding: 6px 9px; border-radius: 3px; break-inside: avoid; }
+.warn { border-left-color: var(--blocked); }
+.small { font-size: 8pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="eyebrow">Ryder Restore · status as of 6 October 2026</div>
+<h1>Online booking with card payment works.</h1>
+<p class="lede">Guests can pick a session, pay by card on Stripe, and get a confirmation email. The booking shows up in admin. All of this runs on your computer for now (<code>npm run dev</code>, then <code>localhost:3003</code>). It is not on the internet yet. <b>20 of 20 health checks pass.</b> The production build passes.</p>
+
+<div class="strip">
+  <div class="cell"><span class="tag live">Live</span><b>Booking + payment</b><span>2 paid test bookings: RR-36351, RR-01842</span></div>
+  <div class="cell"><span class="tag live">Live</span><b>Emails</b><span>Arrive on booking, cancel and move</span></div>
+  <div class="cell"><span class="tag live">Live</span><b>Admin</b><span>Locked to sjryder121@hotmail.com only</span></div>
+  <div class="cell"><span class="tag wait">Your turn</span><b>Gmail password</b><span>Still the leaked one. Replace (step 1)</span></div>
+  <div class="cell"><span class="tag no">Not yet</span><b>Website online</b><span>Needs hosting (Vercel)</span></div>
+</div>
+
+<div class="cols">
+<div>
+<h2>Do next (about 15 minutes)</h2>
+<ol>
+  <li><b>New Gmail app password.</b> Go to <code>myaccount.google.com/apppasswords</code>. Delete <i>every</i> password on the list, then create one called <code>Ryder Restore 2</code>. In <code>.env</code>, set <code>SMTP_PASS=</code> to the 16 letters, no spaces. Restart: <code>Ctrl+C</code>, then <code>npm run dev</code>. Ask Claude to confirm the old password is dead.</li>
+  <li><b>Save the work.</b> Tell Claude "yes, commit". This saves the fixed <code>.env.example</code>, <code>supabase/admins.sql</code> and the port fix to branch <code>feat/stripe-payments-and-smtp-mailer</code>.</li>
+  <li><b>Delete the backup.</b> Once the site runs fine, delete <code>.env.backup-2026-10-06</code>. It holds the old messy <code>.env</code>.</li>
+  <li><b>Remove test bookings</b> before launch: "Connection Check" (RR-04235) and the September tests.</li>
+</ol>
+
+<h2>Done today</h2>
+<ul>
+  <li>Stripe fixed: the missing Supabase service key was added, and the webhook secret now matches <code>stripe listen</code>.</li>
+  <li>72 new sessions added, 7 Oct to 3 Nov, on the same weekly pattern.</li>
+  <li>Admin locked: only users on the admin list can see guest details.</li>
+  <li><code>.env</code> tidied: grouped, labelled, loose keys removed. Every value checked against the original.</li>
+  <li>Leaked password removed from <code>.env.example</code>. It is still in GitHub history, so it must be revoked (step 1).</li>
+</ul>
+</div>
+
+<div>
+<h2>Build next: suggestions</h2>
+<p><b>A. Simpler admin</b> (about 1 session)</p>
+<ul>
+  <li>Show only <b>upcoming</b> sessions by default. Put the past behind a "Past" button.</li>
+  <li>A <b>30-day calendar</b>: one square per day showing seats booked, e.g. <code>5/24</code>. Click a day to see its sessions and guests.</li>
+  <li>Bulk "add a week of sessions" button, so the roster never runs out again.</li>
+</ul>
+<p style="margin-top:5px"><b>B. Client login</b> (1–2 sessions)</p>
+<ul>
+  <li><b>Recommended:</b> email sign-in link, no password to forget. The guest types an email, clicks the link, and sees <b>My bookings</b>: upcoming and past, with cancel and move.</li>
+  <li>Bookings match the guest by the email they booked with, so past bookings appear automatically.</li>
+  <li>Needs "Allow new users to sign up" turned back <b>on</b>. That is safe now, because admin uses its own list.</li>
+</ul>
+<p style="margin-top:5px"><b>C. Go live</b> (1 session)</p>
+<ul>
+  <li>Host on Vercel and copy the <code>.env</code> settings into it. Set <code>NEXT_PUBLIC_SITE_URL</code> to the real address.</li>
+  <li>Add a Stripe webhook for the live address. Switch to live keys last.</li>
+</ul>
+
+<div class="box warn" style="margin-top:8px">
+  <b>Good to know</b><br>
+  <span class="small">The app uses the Stripe account <b>"Ryder Restore"</b>, not "Ryder Restore sandbox". Look there for test payments. There is no automated test suite: <code>npm run check:supabase</code> is the health check. Supabase recommends turning on "Leaked password protection" (Authentication settings).</span>
+</div>
+</div>
+</div>
+
+</body>
+</html>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ArrowRight, Flame, MapPin } from "lucide-react";
@@ -385,7 +386,16 @@ export function BookingFlow() {
           </button>
           <p className="mt-4 max-w-md text-xs leading-relaxed text-stone">
             Payment is taken securely by Stripe — your card details never touch this site. Cancel
-            more than 24 hours before your session for an automatic refund.
+            more than 24 hours before your session for an automatic refund. By booking you agree
+            to our{" "}
+            <Link href="/terms" className="text-ember-700 underline underline-offset-4">
+              terms
+            </Link>{" "}
+            and{" "}
+            <Link href="/privacy" className="text-ember-700 underline underline-offset-4">
+              privacy policy
+            </Link>
+            .
           </p>
         </Step>
       </form>

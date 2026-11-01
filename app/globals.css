@@ -51,6 +51,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Tailwind v4 leaves buttons on the default arrow; anything clickable should
+   say so under the mouse. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 /* A restrained palette is no excuse for invisible keyboard focus. */
 :focus-visible {
   outline: 2px solid var(--color-ember-500);

@@ -78,6 +78,11 @@ type Kind = "booked" | "cancelled";
 interface Options {
   /** Cancellations only: whether the card payment was refunded. */
   refunded?: boolean;
+  /**
+   * Done from the admin dashboard. The guest's email is worded for that, and
+   * the owner gets no copy because they made the change themselves.
+   */
+  byUs?: boolean;
 }
 
 /** Guest confirmation plus the owner's copy. */
@@ -94,10 +99,12 @@ async function both(booking: Booking, kind: Kind, options: Options = {}) {
   }
 
   const ctx: BookingEmailContext = { booking, ...resolved };
-  const owner = ownerEmail();
+  const owner = options.byUs ? "" : ownerEmail();
 
   const guestMail =
-    kind === "booked" ? guestConfirmation(ctx) : guestCancellation(ctx, options.refunded);
+    kind === "booked"
+      ? guestConfirmation(ctx)
+      : guestCancellation(ctx, options.refunded, options.byUs);
   const ownerMail =
     kind === "booked" ? ownerNewBooking(ctx) : ownerCancellation(ctx, options.refunded);
 
@@ -116,7 +123,11 @@ export async function sendBookingCancelled(booking: Booking, options: Options = 
   await both(booking, "cancelled", options);
 }
 
-export async function sendBookingRescheduled(booking: Booking, previousSessionId: string) {
+export async function sendBookingRescheduled(
+  booking: Booking,
+  previousSessionId: string,
+  options: Pick<Options, "byUs"> = {},
+) {
   if (!mailerConfigured()) {
     console.warn("[mail] no transport configured — skipping reschedule", booking.reference);
     return;
@@ -133,7 +144,7 @@ export async function sendBookingRescheduled(booking: Booking, previousSessionId
   }
 
   const ctx: RescheduleEmailContext = { booking, ...resolved, previous };
-  const owner = ownerEmail();
+  const owner = options.byUs ? "" : ownerEmail();
 
   await Promise.all([
     deliver("guest reschedule", booking.email, guestReschedule(ctx)),

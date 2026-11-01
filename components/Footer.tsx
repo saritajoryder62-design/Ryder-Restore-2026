@@ -124,6 +124,14 @@ export function Footer({ locations }: { locations: SaunaLocation[] }) {
       <div className="border-t border-white/10">
         <div className="shell flex flex-col gap-3 py-8 text-xs text-mist-dim sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} Ryder Restore. Aotearoa New Zealand.</p>
+          <nav aria-label="Legal" className="flex gap-6">
+            <Link href="/privacy" className="py-1 transition-colors hover:text-bone">
+              Privacy policy
+            </Link>
+            <Link href="/terms" className="py-1 transition-colors hover:text-bone">
+              Terms and conditions
+            </Link>
+          </nav>
           <p>Wood-fired, mobile, eight seats at a time.</p>
         </div>
       </div>

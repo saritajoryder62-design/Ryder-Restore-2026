@@ -12,7 +12,8 @@ import { useRouter } from "next/navigation";
 import {
   startCheckout,
   createSession as createSessionAction,
-  refundBooking as refundBookingAction,
+  cancelBookingAsAdmin as cancelBookingAsAdminAction,
+  moveBookingAsAdmin as moveBookingAsAdminAction,
   setSessionStatus as setSessionStatusAction,
   type ActionResult,
 } from "@/app/actions";
@@ -42,7 +43,15 @@ interface BookingState {
   upcoming: Session[];
   /** Holds the seats and returns the Stripe Checkout URL to send the guest to. */
   startCheckout: (booking: NewBooking) => Promise<ActionResult<{ url: string; reference: string }>>;
-  refundBooking: (bookingId: string) => Promise<ActionResult<null>>;
+  cancelBookingAsAdmin: (
+    bookingId: string,
+    options: { refund: boolean; notify: boolean },
+  ) => Promise<ActionResult<null>>;
+  moveBookingAsAdmin: (
+    bookingId: string,
+    newSessionId: string,
+    options: { notify: boolean },
+  ) => Promise<ActionResult<null>>;
   setSessionStatus: (
     sessionId: string,
     status: Session["status"],
@@ -121,9 +130,18 @@ export function BookingProvider({
     [refresh],
   );
 
-  const refundBooking = useCallback(
-    async (bookingId: string) => {
-      const result = await refundBookingAction(bookingId);
+  const cancelBookingAsAdmin = useCallback(
+    async (bookingId: string, options: { refund: boolean; notify: boolean }) => {
+      const result = await cancelBookingAsAdminAction(bookingId, options);
+      refresh();
+      return result;
+    },
+    [refresh],
+  );
+
+  const moveBookingAsAdmin = useCallback(
+    async (bookingId: string, newSessionId: string, options: { notify: boolean }) => {
+      const result = await moveBookingAsAdminAction(bookingId, newSessionId, options);
       refresh();
       return result;
     },
@@ -160,7 +178,8 @@ export function BookingProvider({
       sessionById: (id: string) => sessionMap.get(id),
       upcoming,
       startCheckout: beginCheckout,
-      refundBooking,
+      cancelBookingAsAdmin,
+      moveBookingAsAdmin,
       setSessionStatus,
       createSession,
     }),
@@ -175,7 +194,8 @@ export function BookingProvider({
       sessionMap,
       upcoming,
       beginCheckout,
-      refundBooking,
+      cancelBookingAsAdmin,
+      moveBookingAsAdmin,
       setSessionStatus,
       createSession,
     ],
