@@ -11,7 +11,11 @@
     "start": "next start",
     "lint": "eslint",
     "check:supabase": "node supabase/check.mjs",
-    "check:supabase:book": "node supabase/check.mjs --book"
+    "check:supabase:book": "node supabase/check.mjs --book",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs}": "eslint --fix"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.6",
@@ -35,6 +39,8 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.4",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
