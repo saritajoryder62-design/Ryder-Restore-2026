@@ -11,15 +11,20 @@
     "start": "next start",
     "lint": "eslint",
     "check:supabase": "node supabase/check.mjs",
-    "check:supabase:book": "node supabase/check.mjs --book"
+    "check:supabase:book": "node supabase/check.mjs --book",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs}": "eslint --fix"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.6",
     "@supabase/supabase-js": "^2.116.0",
+    "@vercel/analytics": "^2.0.1",
     "clsx": "^2.1.1",
     "framer-motion": "^13.2.0",
     "lucide-react": "^1.41.0",
-    "next": "16.3.4",
+    "next": "16.4.5",
     "nodemailer": "^10.0.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -34,7 +39,9 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.4.5",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
