@@ -5,6 +5,7 @@ import { BookingProvider } from "@/components/BookingProvider";
 import { getRoster } from "@/lib/roster";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { Analytics } from "@vercel/analytics/next";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -48,6 +49,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           </main>
           <Footer locations={roster.locations} />
         </BookingProvider>
+        <Analytics />
       </body>
     </html>
   );
