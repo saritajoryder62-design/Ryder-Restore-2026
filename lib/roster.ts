@@ -144,5 +144,8 @@ export async function getBookings(): Promise<Booking[]> {
   // RLS answers visitors with no rows, not an error, so an error here means
   // the bookings table itself is missing. Show nothing rather than crash.
   if (error) return [];
-  return ((data ?? []) as BookingRow[]).map(toBooking);
+  // The daily health check's test bookings (supabase/migrations/agent_pipeline.sql)
+  // are not customers. Filtered here rather than in the query, so this still
+  // works on a database where the is_synthetic column has not been added yet.
+  return ((data ?? []) as BookingRow[]).filter((row) => !row.is_synthetic).map(toBooking);
 }

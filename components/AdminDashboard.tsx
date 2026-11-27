@@ -22,6 +22,8 @@ import {
   isoWeekday,
   nzToday,
 } from "@/lib/utils";
+import type { AgentQueue } from "@/lib/agent/schemas";
+import { AgentQueuePanel } from "@/components/AgentQueuePanel";
 import { useBookings } from "@/components/BookingProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SeatBadge } from "@/components/SeatBadge";
@@ -60,7 +62,13 @@ type MoveBooking = (
 ) => Promise<ActionResult<null>>;
 
 /** Bookings come from the admin page, not the root layout, so guest details only load here. */
-export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
+export function AdminDashboard({
+  bookings,
+  agentQueue,
+}: {
+  bookings: Booking[];
+  agentQueue: AgentQueue;
+}) {
   const {
     locations,
     sessions,
@@ -221,6 +229,8 @@ export function AdminDashboard({ bookings }: { bookings: Booking[] }) {
         <Stat label="Revenue booked" value={formatPrice(stats.revenue)} />
         <Stat label="Seats filled" value={`${stats.fill}%`} />
       </section>
+
+      <AgentQueuePanel initial={agentQueue} />
 
       <section className="mt-14">
         <div className="flex flex-wrap items-end justify-between gap-6">

@@ -48,4 +48,6 @@ export interface BookingRow {
   refunded_at?: string | null;
   /** Only set while a booking is 'pending': when the seat hold lapses. */
   expires_at?: string | null;
+  /** True on the daily health check's test bookings. Absent before agent_pipeline.sql. */
+  is_synthetic?: boolean;
 }

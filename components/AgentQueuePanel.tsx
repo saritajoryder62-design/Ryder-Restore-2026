@@ -1,0 +1,395 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Check, Play, Send, X } from "lucide-react";
+import type {
+  AgentQueue,
+  EmailDraft,
+  HealthCheck,
+  PrepTask,
+  TriageSummary,
+} from "@/lib/agent/schemas";
+import styles from "./AgentQueuePanel.module.css";
+
+// Daily check, prep tasks and the email drafts waiting for approval //
+
+interface Toast {
+  tone: "ok" | "error";
+  text: string;
+}
+
+interface TriageResponse {
+  ok: boolean;
+  error?: string;
+  health?: HealthCheck | null;
+  triage?: TriageSummary;
+  queue?: AgentQueue;
+}
+
+const HEALTH_LABEL: Record<HealthCheck["status"], string> = {
+  ok: "Healthy",
+  degraded: "Partly checked",
+  failed: "Check failed",
+};
+
+const DID_NOT_SAVE = "That did not go through. Try again in a moment.";
+
+// Small helpers //
+async function call(url: string, method: "POST" | "PATCH", body: unknown) {
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await response.json().catch(() => null)) as
+      | (Record<string, unknown> & { ok?: boolean; error?: string })
+      | null;
+    if (!response.ok || !data?.ok) return { ok: false as const, error: data?.error ?? DID_NOT_SAVE };
+    return { ok: true as const, data };
+  } catch {
+    return { ok: false as const, error: DID_NOT_SAVE };
+  }
+}
+
+function checkedAt(iso: string) {
+  return new Date(iso).toLocaleString("en-NZ", {
+    timeZone: "Pacific/Auckland",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function triageMessage(triage: TriageSummary | undefined, health: HealthCheck | null | undefined) {
+  const parts: string[] = [];
+  if (health) parts.push(`Health check: ${HEALTH_LABEL[health.status].toLowerCase()}.`);
+  if (triage?.message) parts.push(triage.message);
+  else if (triage) {
+    parts.push(
+      `Added ${triage.tasksCreated} prep ${triage.tasksCreated === 1 ? "task" : "tasks"} and ${triage.draftsCreated} ${triage.draftsCreated === 1 ? "draft" : "drafts"}.`,
+    );
+  }
+  return parts.join(" ");
+}
+
+export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
+  // State //
+  const [tasks, setTasks] = useState<PrepTask[]>(initial.tasks);
+  const [drafts, setDrafts] = useState<EmailDraft[]>(initial.drafts);
+  const [lastCheck, setLastCheck] = useState<HealthCheck | null>(initial.lastCheck);
+  const [running, setRunning] = useState(false);
+  const [showChecks, setShowChecks] = useState(false);
+  // Ids with a request in flight, so a row cannot be clicked twice.
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<Toast | null>(null);
+
+  // Toasts clear themselves; errors stay a little longer //
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), toast.tone === "error" ? 9000 : 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const openTasks = tasks.filter((task) => task.status === "todo").length;
+
+  // Actions //
+  function setBusyFor(id: string, on: boolean) {
+    setBusy((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  async function runTriage() {
+    setRunning(true);
+    setToast(null);
+    const result = await call("/api/agent/daily-triage", "POST", { runSyntheticCheck: true });
+    setRunning(false);
+
+    if (!result.ok) {
+      setToast({ tone: "error", text: result.error });
+      return;
+    }
+
+    const data = result.data as unknown as TriageResponse;
+    if (data.queue?.ready) {
+      setTasks(data.queue.tasks);
+      setDrafts(data.queue.drafts);
+      setLastCheck(data.queue.lastCheck);
+    } else if (data.health) {
+      setLastCheck(data.health);
+    }
+
+    const problem = data.health?.status === "failed" || (data.triage && !data.triage.ran);
+    setToast({ tone: problem ? "error" : "ok", text: triageMessage(data.triage, data.health) });
+    if (data.health?.status === "failed") setShowChecks(true);
+  }
+
+  async function toggleTask(task: PrepTask) {
+    const status = task.status === "todo" ? "done" : "todo";
+    const apply = (value: PrepTask["status"]) =>
+      setTasks((list) => list.map((t) => (t.id === task.id ? { ...t, status: value } : t)));
+
+    // Tick straight away, and put it back if the save fails.
+    apply(status);
+    setBusyFor(task.id, true);
+    const result = await call("/api/agent/update-status", "PATCH", {
+      kind: "prep_task",
+      id: task.id,
+      status,
+    });
+    setBusyFor(task.id, false);
+
+    if (!result.ok) {
+      apply(task.status);
+      setToast({ tone: "error", text: result.error });
+    }
+  }
+
+  function editDraft(id: string, change: Partial<Pick<EmailDraft, "subject" | "body">>) {
+    setDrafts((list) => list.map((draft) => (draft.id === id ? { ...draft, ...change } : draft)));
+  }
+
+  async function sendDraft(draft: EmailDraft) {
+    setBusyFor(draft.id, true);
+    const result = await call("/api/agent/send-draft", "POST", {
+      draftId: draft.id,
+      subject: draft.subject,
+      body: draft.body,
+    });
+    setBusyFor(draft.id, false);
+
+    if (!result.ok) {
+      setToast({ tone: "error", text: result.error });
+      return;
+    }
+    setDrafts((list) => list.filter((d) => d.id !== draft.id));
+    setToast({ tone: "ok", text: `Sent to ${String(result.data.sentTo)}.` });
+  }
+
+  async function dismissDraft(draft: EmailDraft) {
+    setBusyFor(draft.id, true);
+    const result = await call("/api/agent/update-status", "PATCH", {
+      kind: "email_draft",
+      id: draft.id,
+      status: "dismissed",
+    });
+    setBusyFor(draft.id, false);
+
+    if (!result.ok) {
+      setToast({ tone: "error", text: result.error });
+      return;
+    }
+    setDrafts((list) => list.filter((d) => d.id !== draft.id));
+    setToast({ tone: "ok", text: `Dismissed the draft for ${draft.customerName}.` });
+  }
+
+  // Before the migration has been run there is nothing to show but how to fix it //
+  if (!initial.ready) {
+    return (
+      <section className={styles.panel} aria-label="Daily check and triage">
+        <p className={styles.eyebrow}>Daily check and triage</p>
+        <p className={styles.notice} role="status">
+          {initial.notice}
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className={styles.panel} aria-label="Daily check and triage">
+      {/* Control bar */}
+      <header className={styles.bar}>
+        <div>
+          <p className={styles.eyebrow}>Daily check and triage</p>
+          <h2 className={styles.heading}>Today&rsquo;s queue</h2>
+        </div>
+
+        <div className={styles.controls}>
+          {lastCheck ? (
+            <button
+              type="button"
+              className={styles.badge}
+              data-status={lastCheck.status}
+              aria-expanded={showChecks}
+              aria-controls="agent-health-checks"
+              onClick={() => setShowChecks((open) => !open)}
+            >
+              <span className={styles.dot} aria-hidden />
+              {HEALTH_LABEL[lastCheck.status]}
+              <span className={styles.badgeTime}>{checkedAt(lastCheck.createdAt)}</span>
+            </button>
+          ) : (
+            <span className={styles.badge} data-status="none">
+              <span className={styles.dot} aria-hidden />
+              No check run yet
+            </span>
+          )}
+
+          <button type="button" className={styles.primary} onClick={runTriage} disabled={running}>
+            <Play size={15} strokeWidth={1.75} aria-hidden />
+            {running ? "Running…" : "Run Daily Check & Triage"}
+          </button>
+        </div>
+      </header>
+
+      {showChecks && lastCheck && (
+        <ul id="agent-health-checks" className={styles.checks}>
+          {lastCheck.checks.map((check) => (
+            <li key={check.name} className={styles.check} data-result={check.result}>
+              <span className={styles.checkName}>
+                {check.name} · {check.result}
+              </span>
+              <span className={styles.checkDetail}>{check.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className={styles.columns}>
+        {/* Prep tasks */}
+        <div>
+          <h3 className={styles.subheading}>
+            Prep tasks <span className={styles.count}>{openTasks} to do</span>
+          </h3>
+
+          {tasks.length === 0 ? (
+            <p className={styles.empty}>No prep tasks. Run the check to plan the next 72 hours.</p>
+          ) : (
+            <ul className={styles.tasks}>
+              {tasks.map((task) => (
+                <li key={task.id} className={styles.task} data-done={task.status === "done"}>
+                  <label className={styles.taskLabel}>
+                    <input
+                      type="checkbox"
+                      className={styles.checkbox}
+                      checked={task.status === "done"}
+                      disabled={busy.has(task.id)}
+                      onChange={() => toggleTask(task)}
+                    />
+                    <span>
+                      <span className={styles.taskTitle}>
+                        {task.title}
+                        {task.priority === "high" && <span className={styles.high}>High</span>}
+                      </span>
+                      {task.notes && <span className={styles.taskNotes}>{task.notes}</span>}
+                      {task.sessionLabel && (
+                        <span className={styles.taskSession}>{task.sessionLabel}</span>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* Email drafts */}
+        <div>
+          <h3 className={styles.subheading}>
+            Email drafts <span className={styles.count}>{drafts.length} pending</span>
+          </h3>
+
+          {drafts.length === 0 ? (
+            <p className={styles.empty}>No drafts waiting. Nothing is sent without your approval.</p>
+          ) : (
+            <ul className={styles.drafts}>
+              {drafts.map((draft) => {
+                const working = busy.has(draft.id);
+                return (
+                  <li key={draft.id} className={styles.draft}>
+                    <div className={styles.draftHead}>
+                      <div className={styles.draftWho}>
+                        <p className={styles.draftName}>{draft.customerName}</p>
+                        <p className={styles.draftEmail}>{draft.customerEmail}</p>
+                      </div>
+                      <span className={styles.tag} data-synthetic={draft.isSynthetic}>
+                        {draft.isSynthetic ? "Synthetic" : "Live"}
+                      </span>
+                    </div>
+
+                    {draft.summary && <p className={styles.summary}>{draft.summary}</p>}
+
+                    <label className={styles.fieldLabel} htmlFor={`subject-${draft.id}`}>
+                      Subject
+                    </label>
+                    <input
+                      id={`subject-${draft.id}`}
+                      type="text"
+                      className={styles.input}
+                      value={draft.subject}
+                      disabled={working}
+                      onChange={(event) => editDraft(draft.id, { subject: event.target.value })}
+                    />
+
+                    <label className={styles.fieldLabel} htmlFor={`body-${draft.id}`}>
+                      {draft.kind === "booking" ? "Pre-arrival note" : "Reply"}
+                    </label>
+                    <textarea
+                      id={`body-${draft.id}`}
+                      className={styles.textarea}
+                      rows={9}
+                      value={draft.body}
+                      disabled={working}
+                      onChange={(event) => editDraft(draft.id, { body: event.target.value })}
+                    />
+
+                    {draft.isSynthetic && (
+                      <p className={styles.hint}>
+                        Test draft: sending delivers it to your own inbox, not this address.
+                      </p>
+                    )}
+
+                    <div className={styles.actions}>
+                      <button
+                        type="button"
+                        className={styles.primary}
+                        disabled={working || !draft.subject.trim() || !draft.body.trim()}
+                        onClick={() => sendDraft(draft)}
+                      >
+                        <Send size={15} strokeWidth={1.75} aria-hidden />
+                        {working ? "Working…" : "Approve & Send"}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={working}
+                        onClick={() => dismissDraft(draft)}
+                      >
+                        <X size={15} strokeWidth={1.75} aria-hidden />
+                        Dismiss
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* Toast */}
+      <div className={styles.toastRegion} role="status" aria-live="polite">
+        {toast && (
+          <div className={styles.toast} data-tone={toast.tone}>
+            {toast.tone === "ok" && <Check size={15} strokeWidth={2} aria-hidden />}
+            <span>{toast.text}</span>
+            <button
+              type="button"
+              className={styles.toastClose}
+              aria-label="Dismiss message"
+              onClick={() => setToast(null)}
+            >
+              <X size={14} strokeWidth={1.75} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
