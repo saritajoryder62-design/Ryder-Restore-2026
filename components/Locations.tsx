@@ -4,13 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { SEATS_PER_SESSION } from "@/lib/data";
-import { formatDate, formatTime } from "@/lib/utils";
+import { formatDate, formatTime, slotPhase } from "@/lib/utils";
 import { useBookings } from "@/components/BookingProvider";
+import { useNow } from "@/components/useNow";
 import { Reveal } from "@/components/Reveal";
 import { SeatBadge } from "@/components/SeatBadge";
 
 export function Locations() {
   const { locations, upcoming, seatsLeft } = useBookings();
+  const now = useNow();
 
   return (
     <section id="locations" className="bg-bone py-28 md:py-36">
@@ -30,7 +32,14 @@ export function Locations() {
 
         <div className="mt-16 grid gap-8 md:mt-20 md:grid-cols-2 md:gap-10">
           {locations.map((location, index) => {
-            const sessions = upcoming.filter((s) => s.locationId === location.id).slice(0, 3);
+            // A session drops off the list once it has started.
+            const sessions = upcoming
+              .filter(
+                (s) =>
+                  s.locationId === location.id &&
+                  (now === null || slotPhase(s.date, s.start, now) !== "started"),
+              )
+              .slice(0, 3);
 
             return (
               <Reveal key={location.id} delay={index * 0.08}>
@@ -79,6 +88,9 @@ export function Locations() {
                               capacity={SEATS_PER_SESSION}
                               tone="light"
                               closed={session.status === "closed"}
+                              phase={
+                                now === null ? "open" : slotPhase(session.date, session.start, now)
+                              }
                             />
                           </Link>
                         </li>

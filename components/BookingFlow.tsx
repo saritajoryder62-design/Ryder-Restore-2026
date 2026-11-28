@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ArrowRight, Flame, MapPin } from "lucide-react";
 import {
   PRICE_PER_SEAT,
@@ -10,8 +10,19 @@ import {
   type LocationId,
   type SaunaLocation,
 } from "@/lib/data";
-import { cn, dayOfMonth, endTime, formatDate, formatPrice, formatTime, weekday } from "@/lib/utils";
+import {
+  cn,
+  dayOfMonth,
+  endTime,
+  formatDate,
+  formatPrice,
+  formatTime,
+  slotPhase,
+  weekday,
+  type SlotPhase,
+} from "@/lib/utils";
 import { useBookings } from "@/components/BookingProvider";
+import { useNow } from "@/components/useNow";
 import { SeatBadge } from "@/components/SeatBadge";
 import { SeatStepper } from "@/components/SeatStepper";
 
@@ -79,12 +90,21 @@ export function BookingFlow() {
   // Only the week ahead is bookable, whatever else sits on the roster.
   const week = useMemo(() => nextSevenDays(), []);
 
+  // Ticks while the page is open, so a slot closes at its cutoff without a reload.
+  const now = useNow();
+  const phaseOf = useCallback(
+    (session: { date: string; start: string }): SlotPhase =>
+      now === null ? "open" : slotPhase(session.date, session.start, now),
+    [now],
+  );
+
   /** One card per day: the locations running that day, and the seats going. */
   const days = useMemo(
     () =>
       week.map((date) => {
+        // A session drops off the list once it has started.
         const onDay = sessions
-          .filter((session) => session.date === date)
+          .filter((session) => session.date === date && phaseOf(session) !== "started")
           .sort((a, b) => a.start.localeCompare(b.start));
 
         // Admin sets the location per session, so a day names whatever it runs.
@@ -92,18 +112,19 @@ export function BookingFlow() {
           .map((id) => locationById(id)?.name)
           .filter((name): name is string => Boolean(name));
 
+        // Only sessions still taking bookings count towards the seats free.
+        const bookableToday = onDay.filter(
+          (session) => session.status === "open" && phaseOf(session) === "open",
+        );
+
         return {
           date,
           sessions: onDay,
           locationNames: names,
-          seatsLeft: onDay.reduce(
-            (total, session) =>
-              session.status === "open" ? total + seatsLeft(session.id) : total,
-            0,
-          ),
+          seatsLeft: bookableToday.reduce((total, session) => total + seatsLeft(session.id), 0),
         };
       }),
-    [week, sessions, locationById, seatsLeft],
+    [week, sessions, locationById, seatsLeft, phaseOf],
   );
 
   // Open on the first day with a seat going, unless a link named one.
@@ -120,9 +141,10 @@ export function BookingFlow() {
         slot: session.start,
         locationName: locationById(session.locationId)?.name ?? "",
         closed: session.status === "closed",
+        phase: phaseOf(session),
         left: seatsLeft(session.id),
       })),
-    [day, locationById, seatsLeft],
+    [day, locationById, seatsLeft, phaseOf],
   );
 
   const session = chosenSessionId ? sessions.find((s) => s.id === chosenSessionId) : undefined;
@@ -139,7 +161,8 @@ export function BookingFlow() {
     setChosenSessionId(null);
   }
 
-  const bookable = !!session && session.status === "open" && left > 0;
+  const phase = session ? phaseOf(session) : "open";
+  const bookable = !!session && session.status === "open" && phase === "open" && left > 0;
   const total = seats * PRICE_PER_SEAT;
 
   function validate() {
@@ -271,7 +294,7 @@ export function BookingFlow() {
           <div className="grid gap-3 sm:grid-cols-2">
             {slotsForDate.map((option) => {
               const active = option.id === chosenSessionId;
-              const disabled = option.closed || option.left === 0;
+              const disabled = option.closed || option.phase !== "open" || option.left === 0;
               return (
                 <button
                   key={option.id}
@@ -300,6 +323,7 @@ export function BookingFlow() {
                     capacity={SEATS_PER_SESSION}
                     tone="light"
                     closed={option.closed}
+                    phase={option.phase}
                   />
                 </button>
               );
@@ -375,7 +399,9 @@ export function BookingFlow() {
               ? "Taking you to checkout…"
               : bookable
                 ? `Pay ${formatPrice(total)} · ${seats} ${seats === 1 ? "seat" : "seats"}`
-                : "Choose a session first"}
+                : session
+                  ? "This session is no longer taking bookings"
+                  : "Choose a session first"}
             {bookable && !submitting && (
               <ArrowRight
                 className="size-4 transition-transform duration-300 group-hover:translate-x-1"
@@ -437,6 +463,7 @@ export function BookingFlow() {
                 left={left}
                 capacity={SEATS_PER_SESSION}
                 closed={session.status === "closed"}
+                phase={phase}
               />
             </div>
           )}
