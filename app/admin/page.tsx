@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { AdminDashboard } from "@/components/AdminDashboard";
+import { isAdminSession } from "@/lib/agent/auth";
+import { getAgentQueue } from "@/lib/agent/queue";
+import type { AgentQueue } from "@/lib/agent/schemas";
 import { getBookings } from "@/lib/roster";
 
 export const metadata: Metadata = {
@@ -9,7 +12,17 @@ export const metadata: Metadata = {
 
 export default async function AdminPage() {
   // proxy.ts has already checked this is an admin, so RLS returns every booking.
-  const bookings = await getBookings();
+  // The agent queue is read with the service role key, which skips RLS, so it
+  // gets its own admin check rather than leaning on the proxy alone.
+  const [bookings, agentQueue] = await Promise.all([
+    getBookings(),
+    isAdminSession().then(
+      (isAdmin): Promise<AgentQueue> | AgentQueue =>
+        isAdmin
+          ? getAgentQueue()
+          : { ready: false, notice: "Sign in as an admin to see the agent queue.", tasks: [], drafts: [], lastCheck: null },
+    ),
+  ]);
 
   return (
     <div className="bg-bone">
@@ -26,7 +39,7 @@ export default async function AdminPage() {
         </div>
       </section>
 
-      <AdminDashboard bookings={bookings} />
+      <AdminDashboard bookings={bookings} agentQueue={agentQueue} />
     </div>
   );
 }
