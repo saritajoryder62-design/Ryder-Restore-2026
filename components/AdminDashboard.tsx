@@ -22,7 +22,7 @@ import {
   isoWeekday,
   nzToday,
 } from "@/lib/utils";
-import type { AgentQueue } from "@/lib/agent/schemas";
+import type { AgentQueue, PageViewStats } from "@/lib/agent/schemas";
 import { AgentQueuePanel } from "@/components/AgentQueuePanel";
 import { useBookings } from "@/components/BookingProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -229,6 +229,8 @@ export function AdminDashboard({
         <Stat label="Revenue booked" value={formatPrice(stats.revenue)} />
         <Stat label="Seats filled" value={`${stats.fill}%`} />
       </section>
+
+      <SiteVisits stats={agentQueue.pageViews} />
 
       <AgentQueuePanel initial={agentQueue} />
 
@@ -991,6 +993,58 @@ function Stat({ label, value }: { label: string; value: string }) {
       </p>
       <p className="mt-3 text-xs tracking-[0.08em] text-stone uppercase">{label}</p>
     </div>
+  );
+}
+
+// Friendly names for the public pages that are counted //
+const PAGE_NAMES: Record<string, string> = {
+  "/": "Home",
+  "/book": "Book a session",
+  "/book/confirmed": "Booking confirmed",
+  "/manage": "Manage booking",
+  "/account": "My bookings",
+  "/privacy": "Privacy",
+  "/terms": "Terms",
+};
+
+function SiteVisits({ stats }: { stats: PageViewStats | null }) {
+  return (
+    <section aria-labelledby="site-visits-heading" className="mt-14">
+      <div className="flex flex-wrap items-baseline justify-between gap-4">
+        <h2 id="site-visits-heading" className="font-display text-2xl font-light text-ink">
+          Site visits
+        </h2>
+        <p className="text-xs text-stone">Page views on the public site, New Zealand time</p>
+      </div>
+
+      {!stats ? (
+        <p className="mt-6 rounded-2xl border border-dashed border-clay p-5 text-sm text-stone">
+          Visits are not being counted yet. Run supabase/migrations/page_views.sql in Supabase.
+        </p>
+      ) : (
+        <div className="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-3xl border border-clay bg-clay lg:grid-cols-[repeat(3,1fr)_1.6fr]">
+          <Stat label="Today" value={String(stats.today)} />
+          <Stat label="Last 7 days" value={String(stats.last7Days)} />
+          <Stat label="Last 30 days" value={String(stats.last30Days)} />
+
+          <div className="col-span-3 bg-bone p-7 md:p-8 lg:col-span-1">
+            <p className="text-xs tracking-[0.08em] text-stone uppercase">Most visited, 30 days</p>
+            {stats.topPages.length === 0 ? (
+              <p className="mt-4 text-sm text-stone">No visits yet.</p>
+            ) : (
+              <ol className="mt-4 space-y-2.5">
+                {stats.topPages.map((page) => (
+                  <li key={page.path} className="flex items-baseline justify-between gap-4 text-sm">
+                    <span className="truncate text-ink">{PAGE_NAMES[page.path] ?? page.path}</span>
+                    <span className="tabular-nums text-stone">{page.views}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

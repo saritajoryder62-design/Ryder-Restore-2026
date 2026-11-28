@@ -384,7 +384,7 @@ async function checkEnquiry(admin: Admin): Promise<HealthCheckItem> {
 function checkEmail(): HealthCheckItem {
   return mailerConfigured()
     ? item("Email", "pass", "A mail transport is configured.")
-    : item("Email", "fail", "No mail transport is configured (RESEND_API_KEY).");
+    : item("Email", "fail", "No mail transport is configured. Set SMTP_USER and SMTP_PASS (Gmail), or RESEND_API_KEY.");
 }
 
 // Housekeeping: synthetic rows only ever live for a week //
