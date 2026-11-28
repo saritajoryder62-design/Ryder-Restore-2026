@@ -51,6 +51,30 @@ export const UpdateStatusSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+// Page views: only the site's own public pages are counted, so the public //
+// endpoint cannot be used to fill the table with made-up paths. //
+export const PUBLIC_PATHS = [
+  "/",
+  "/book",
+  "/book/confirmed",
+  "/manage",
+  "/account",
+  "/privacy",
+  "/terms",
+] as const;
+
+export const PageViewSchema = z.object({
+  path: z.enum(PUBLIC_PATHS),
+});
+
+export interface PageViewStats {
+  today: number;
+  last7Days: number;
+  last30Days: number;
+  /** Busiest pages over the last 30 days, most viewed first. */
+  topPages: { path: string; views: number }[];
+}
+
 // What the model must return. Kept to plain strings and enums so it fits the //
 // structured-output JSON schema; lengths are enforced after parsing instead. //
 export const TriageOutputSchema = z.object({
@@ -110,6 +134,10 @@ export interface EmailDraft {
   isSynthetic: boolean;
   /** Reminder for a booking, or a reply to an enquiry. */
   kind: "booking" | "enquiry";
+  /** Booking drafts: the session it is about, "Hamurana Reserve · Thu 3 Dec · 6:30 am". */
+  sessionLabel: string;
+  /** When the draft was written. */
+  createdAt: string;
 }
 
 export interface AgentQueue {
@@ -120,6 +148,8 @@ export interface AgentQueue {
   tasks: PrepTask[];
   drafts: EmailDraft[];
   lastCheck: HealthCheck | null;
+  /** Null until supabase/migrations/page_views.sql has been run. */
+  pageViews: PageViewStats | null;
 }
 
 export interface TriageSummary {

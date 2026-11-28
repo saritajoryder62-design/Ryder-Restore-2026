@@ -6,8 +6,10 @@ import {
   type AgentQueue,
   type EmailDraft,
   type HealthCheck,
+  type PageViewStats,
   type PrepTask,
 } from "@/lib/agent/schemas";
+import { addDays, nzToday } from "@/lib/utils";
 import { HOUR_MS, sessionLabel } from "@/lib/agent/time";
 
 // What the dashboard panel shows: open tasks, pending drafts, last health check //
@@ -17,7 +19,7 @@ const NOT_SET_UP =
   "The agent tables are not in the database yet. Run supabase/migrations/agent_pipeline.sql in the Supabase SQL editor.";
 
 function notReady(notice: string): AgentQueue {
-  return { ready: false, notice, tasks: [], drafts: [], lastCheck: null };
+  return { ready: false, notice, tasks: [], drafts: [], lastCheck: null, pageViews: null };
 }
 
 interface TaskRow {
@@ -38,6 +40,44 @@ interface DraftRow {
   ai_summary: string;
   is_synthetic: boolean;
   booking_id: string | null;
+  created_at: string;
+  bookings: { sessions: TaskRow["sessions"] } | null;
+}
+
+function labelFor(session: TaskRow["sessions"]) {
+  if (!session) return "";
+  return sessionLabel(session.locations?.name ?? "Session", session.date, String(session.start_time));
+}
+
+// Page views, from the per-day view. Null when page_views.sql has not been run //
+async function getPageViews(admin: ReturnType<typeof createAdminClient>): Promise<PageViewStats | null> {
+  const today = nzToday();
+  const { data, error } = await admin
+    .from("page_view_daily")
+    .select("day, path, views")
+    .gte("day", addDays(today, -29))
+    .limit(5000);
+
+  if (error) return null;
+
+  const rows = (data ?? []) as { day: string; path: string; views: number }[];
+  const weekStart = addDays(today, -6);
+  const perPage = new Map<string, number>();
+  const stats: PageViewStats = { today: 0, last7Days: 0, last30Days: 0, topPages: [] };
+
+  for (const row of rows) {
+    stats.last30Days += row.views;
+    if (row.day >= weekStart) stats.last7Days += row.views;
+    if (row.day === today) stats.today += row.views;
+    perPage.set(row.path, (perPage.get(row.path) ?? 0) + row.views);
+  }
+
+  stats.topPages = [...perPage.entries()]
+    .map(([path, views]) => ({ path, views }))
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 5);
+
+  return stats;
 }
 
 export async function getAgentQueue(): Promise<AgentQueue> {
@@ -49,7 +89,7 @@ export async function getAgentQueue(): Promise<AgentQueue> {
   // Ticked-off tasks stay on the list for a day, so a mis-click can be undone.
   const doneSince = new Date(Date.now() - 24 * HOUR_MS).toISOString();
 
-  const [tasksResult, draftsResult, checkResult] = await Promise.all([
+  const [tasksResult, draftsResult, checkResult, pageViews] = await Promise.all([
     admin
       .from("prep_tasks")
       .select("id, title, notes, priority, status, sessions(date, start_time, locations(name))")
@@ -59,7 +99,7 @@ export async function getAgentQueue(): Promise<AgentQueue> {
     admin
       .from("email_drafts")
       .select(
-        "id, customer_name, customer_email, draft_subject, draft_body, ai_summary, is_synthetic, booking_id",
+        "id, customer_name, customer_email, draft_subject, draft_body, ai_summary, is_synthetic, booking_id, created_at, bookings(sessions(date, start_time, locations(name)))",
       )
       .eq("status", "pending")
       .order("created_at")
@@ -70,6 +110,7 @@ export async function getAgentQueue(): Promise<AgentQueue> {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    getPageViews(admin),
   ]);
 
   const failed = tasksResult.error ?? draftsResult.error ?? checkResult.error;
@@ -91,16 +132,10 @@ export async function getAgentQueue(): Promise<AgentQueue> {
       notes: row.notes,
       priority: row.priority,
       status: row.status,
-      sessionLabel: row.sessions
-        ? sessionLabel(
-            row.sessions.locations?.name ?? "Session",
-            row.sessions.date,
-            String(row.sessions.start_time),
-          )
-        : "",
+      sessionLabel: labelFor(row.sessions),
     }));
 
-  const drafts = ((draftsResult.data ?? []) as DraftRow[]).map(
+  const drafts = ((draftsResult.data ?? []) as unknown as DraftRow[]).map(
     (row): EmailDraft => ({
       id: row.id,
       customerName: row.customer_name,
@@ -110,6 +145,8 @@ export async function getAgentQueue(): Promise<AgentQueue> {
       summary: row.ai_summary,
       isSynthetic: row.is_synthetic,
       kind: row.booking_id ? "booking" : "enquiry",
+      sessionLabel: labelFor(row.bookings?.sessions ?? null),
+      createdAt: row.created_at,
     }),
   );
 
@@ -123,5 +160,5 @@ export async function getAgentQueue(): Promise<AgentQueue> {
     };
   }
 
-  return { ready: true, notice: null, tasks, drafts, lastCheck };
+  return { ready: true, notice: null, tasks, drafts, lastCheck, pageViews };
 }
