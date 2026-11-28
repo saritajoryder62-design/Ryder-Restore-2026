@@ -2,14 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { SEATS_PER_SESSION, type Booking, type LocationId, type Session } from "@/lib/data";
+import {
+  BOOKING_CUTOFF_MINUTES,
+  SEATS_PER_SESSION,
+  type Booking,
+  type LocationId,
+  type Session,
+} from "@/lib/data";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
 import { HOLD_MINUTES, siteUrl, stripeConfigured } from "@/lib/stripe/client";
 import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
 import { sendMail } from "@/lib/email/mailer";
 import { signInEmail } from "@/lib/email/templates";
 import { createCheckoutSession, refundBookingPayment } from "@/lib/stripe/payments";
-import { formatDate, formatTime } from "@/lib/utils";
+import { formatDate, formatTime, slotPhase } from "@/lib/utils";
 import {
   sendBookingCancelled,
   sendBookingConfirmed,
@@ -55,6 +61,9 @@ function bookingError(message: string) {
   }
   if (message.includes("SESSION_CLOSED")) return "That session has been closed.";
   if (message.includes("SESSION_PAST")) return "That session has already run.";
+  if (message.includes("SESSION_CUTOFF")) {
+    return "Online bookings for that session have closed. Pick a later slot.";
+  }
   if (message.includes("SESSION_NOT_FOUND")) return "That session is no longer on the roster.";
   // PGRST202 / PGRST205: the function or its tables are not in the database, so
   // the SQL for that feature has not been run against this project. Name the
@@ -66,6 +75,33 @@ function bookingError(message: string) {
     return "Bookings are not switched on yet. Run supabase/schema.sql and seed.sql, then try again.";
   }
   return "We could not save that booking. Try again in a moment.";
+}
+
+/**
+ * Null when a guest may still book onto the session, otherwise the reason they
+ * cannot. Online booking stops BOOKING_CUTOFF_MINUTES before the start, so a
+ * 9 pm session takes its last booking at 8:44 pm. hold_seats() enforces the
+ * same rule in Postgres (supabase/migrations/booking_cutoff.sql); this check gives the
+ * guest a clear message, and covers a database that has not had that file run.
+ */
+async function cutoffError(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  sessionId: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from("sessions")
+    .select("date, start_time")
+    .eq("id", sessionId)
+    .maybeSingle();
+  // Unknown sessions are left for the RPC to report as SESSION_NOT_FOUND.
+  if (!data) return null;
+  const row = data as Pick<SessionRow, "date" | "start_time">;
+  const phase = slotPhase(row.date, String(row.start_time).slice(0, 5));
+  if (phase === "started") return "That session has already started.";
+  if (phase === "cutoff") {
+    return `Online bookings close ${BOOKING_CUTOFF_MINUTES} minutes before the session starts. Pick a later slot.`;
+  }
+  return null;
 }
 
 /**
@@ -98,6 +134,10 @@ export async function startCheckout(input: {
   }
 
   const supabase = await createClient();
+
+  const tooLate = await cutoffError(supabase, input.sessionId);
+  if (tooLate) return { ok: false, error: tooLate };
+
   const { data, error } = await supabase.rpc("hold_seats", {
     p_session_id: input.sessionId,
     p_name: name,
@@ -347,6 +387,9 @@ export async function rescheduleBooking(
   // Captured before the move, so the emails can name the slot being left.
   const previous = await findBooking(input.reference, input.email);
   if (!previous.ok) return previous;
+
+  const tooLate = await cutoffError(supabase, newSessionId);
+  if (tooLate) return { ok: false, error: tooLate };
 
   const { data, error } = await supabase.rpc("reschedule_booking", {
     p_reference: input.reference,

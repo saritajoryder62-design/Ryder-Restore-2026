@@ -7,6 +7,7 @@ import { getStripe, siteUrl, stripeConfigured } from "@/lib/stripe/client";
 import { createCheckoutSession, toBooking } from "@/lib/stripe/payments";
 import type { AvailabilityRow, BookingRow } from "@/lib/supabase/types";
 import { addDays, nzToday } from "@/lib/utils";
+import { BOOKING_CUTOFF_MINUTES } from "@/lib/data";
 import { draftEmail } from "@/lib/agent/email";
 import {
   BookingInputSchema,
@@ -149,7 +150,11 @@ async function checkBookingJourney(admin: Admin): Promise<HealthCheckItem[]> {
   const candidates = ((rows ?? []) as AvailabilityRow[])
     .map((row) => ({ row, startsAt: nzStartsAt(row.date, String(row.start_time)) }))
     // Two seats free, so the test never takes the last one from a real guest.
-    .filter(({ row, startsAt }) => startsAt > now && row.seats_left >= 2)
+    // Still before its booking cutoff, or hold_seats() would refuse it.
+    .filter(
+      ({ row, startsAt }) =>
+        startsAt - BOOKING_CUTOFF_MINUTES * 60_000 > now && row.seats_left >= 2,
+    )
     .sort((a, b) => {
       const preferred =
         Number(b.row.location_id === PREFERRED_LOCATION) -

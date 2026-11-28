@@ -1,23 +1,37 @@
-import { cn } from "@/lib/utils";
+import { cn, type SlotPhase } from "@/lib/utils";
 
 interface SeatBadgeProps {
   left: number;
   capacity: number;
   tone?: "dark" | "light";
+  /** Closed by an admin. */
   closed?: boolean;
+  /** Where the session is in time; past "open" it can no longer be booked. */
+  phase?: SlotPhase;
   className?: string;
 }
 
 /** "5 / 8 seats left" — the availability signal used everywhere on the site. */
-export function SeatBadge({ left, capacity, tone = "dark", closed, className }: SeatBadgeProps) {
+export function SeatBadge({
+  left,
+  capacity,
+  tone = "dark",
+  closed: closedByAdmin,
+  phase = "open",
+  className,
+}: SeatBadgeProps) {
+  const closed = closedByAdmin || phase !== "open";
   const full = left === 0;
   const low = left > 0 && left <= 2;
 
-  const label = closed
+  const label = closedByAdmin
     ? "Slot closed"
-    : full
-      ? "Fully booked"
-      : `${left} / ${capacity} seats left`;
+    : phase === "started"
+      ? "Session started"
+      : // Inside the booking cutoff reads the same as full to a guest.
+        full || phase === "cutoff"
+        ? "Fully booked"
+        : `${left} / ${capacity} seats left`;
 
   return (
     <span

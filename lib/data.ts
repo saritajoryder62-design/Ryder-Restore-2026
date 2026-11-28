@@ -1,6 +1,8 @@
 export const SEATS_PER_SESSION = 8;
 export const PRICE_PER_SEAT = 35;
 export const SESSION_LENGTH_MINUTES = 60;
+/** Online booking for a session stops this many minutes before it starts. */
+export const BOOKING_CUTOFF_MINUTES = 15;
 
 /**
  * What a guest needs to know before they turn up. Shown on the confirmation

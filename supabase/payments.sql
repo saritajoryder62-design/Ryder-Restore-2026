@@ -102,8 +102,16 @@ begin
     raise exception 'SESSION_CLOSED' using errcode = 'check_violation';
   end if;
 
-  if v_session.date < (now() at time zone 'Pacific/Auckland')::date then
+  -- Sessions are scheduled in New Zealand time. Online booking stops 15 minutes
+  -- before the start (a 9 pm session takes its last booking before 8:45 pm).
+  -- Keep the 15 in step with BOOKING_CUTOFF_MINUTES in lib/data.ts.
+  if ((v_session.date + v_session.start_time) at time zone 'Pacific/Auckland') <= now() then
     raise exception 'SESSION_PAST' using errcode = 'check_violation';
+  end if;
+
+  if ((v_session.date + v_session.start_time) at time zone 'Pacific/Auckland')
+       - interval '15 minutes' <= now() then
+    raise exception 'SESSION_CUTOFF' using errcode = 'check_violation';
   end if;
 
   -- Tidy up long-dead holds so they never accumulate.

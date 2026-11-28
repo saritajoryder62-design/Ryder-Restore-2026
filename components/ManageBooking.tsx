@@ -7,7 +7,7 @@ import { Check, CalendarDays, X } from "lucide-react";
 import { cancelBooking, findBooking, rescheduleBooking } from "@/app/actions";
 import { useBookings } from "@/components/BookingProvider";
 import { PRICE_PER_SEAT, type Booking } from "@/lib/data";
-import { cn, endTime, formatDate, formatPrice, formatTime } from "@/lib/utils";
+import { cn, endTime, formatDate, formatPrice, formatTime, slotPhase } from "@/lib/utils";
 
 type Outcome = { kind: "cancelled" | "moved"; booking: Booking } | null;
 
@@ -79,6 +79,8 @@ export function ManageBooking() {
           session.date >= today &&
           session.date <= lastDay &&
           session.id !== booking.sessionId &&
+          // Nothing inside its booking cutoff, or already under way.
+          slotPhase(session.date, session.start) === "open" &&
           seatsLeft(session.id) >= booking.seats,
       )
       .sort((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`));

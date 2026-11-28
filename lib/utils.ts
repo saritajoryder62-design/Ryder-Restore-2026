@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { BOOKING_CUTOFF_MINUTES } from "@/lib/data";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -60,6 +61,57 @@ export function nzToday() {
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+}
+
+/**
+ * "2026-12-03" + "06:30:00" in Pacific/Auckland -> epoch milliseconds. Asks
+ * Intl for the real offset on that day, so it is right on both sides of
+ * daylight saving (+12:00 in winter, +13:00 in summer), wherever the code runs
+ * (a browser abroad, or the server on UTC).
+ */
+export function nzStartsAt(date: string, time: string) {
+  const asUtc = Date.parse(`${date}T${time.slice(0, 5)}:00Z`);
+  if (Number.isNaN(asUtc)) return Number.NaN;
+
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Pacific/Auckland",
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(new Date(asUtc));
+
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const nzWallClock = Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+    part("second"),
+  );
+
+  // nzWallClock - asUtc is the offset; take it off to get the real instant.
+  return asUtc - (nzWallClock - asUtc);
+}
+
+/**
+ * Where a session is in its day:
+ * - "open": still bookable online.
+ * - "cutoff": inside the last BOOKING_CUTOFF_MINUTES before the start, so
+ *   online booking has stopped (a 9 pm session stops taking bookings at 8:45 pm).
+ * - "started": the start time has passed.
+ */
+export type SlotPhase = "open" | "cutoff" | "started";
+
+export function slotPhase(date: string, hhmm: string, now: number = Date.now()): SlotPhase {
+  const startsAt = nzStartsAt(date, hhmm);
+  if (now >= startsAt) return "started";
+  if (now >= startsAt - BOOKING_CUTOFF_MINUTES * 60000) return "cutoff";
+  return "open";
 }
 
 /** "2026-10-07" + 3 -> "2026-10-10", in plain calendar days. */
