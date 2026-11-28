@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { signIn } from "@/app/actions";
 
 export function LoginForm() {
@@ -12,6 +12,7 @@ export function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -60,14 +61,30 @@ export function LoginForm() {
       >
         Password
       </label>
-      <input
-        id="password"
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(event) => setPassword(event.target.value)}
-        className="mt-2.5 w-full rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
-      />
+      <div className="relative mt-2.5">
+        <input
+          id="password"
+          type={showPassword ? "text" : "password"}
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          className="w-full rounded-xl border border-clay bg-bone py-3 pr-12 pl-4 text-sm text-ink transition-colors hover:border-stone"
+        />
+        <button
+          type="button"
+          onClick={() => setShowPassword((shown) => !shown)}
+          aria-label={showPassword ? "Hide password" : "Show password"}
+          aria-pressed={showPassword}
+          aria-controls="password"
+          className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-stone transition-colors hover:text-ink"
+        >
+          {showPassword ? (
+            <EyeOff className="size-4" strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Eye className="size-4" strokeWidth={1.75} aria-hidden />
+          )}
+        </button>
+      </div>
 
       {error && (
         <p role="alert" className="mt-5 text-sm text-red-700">
