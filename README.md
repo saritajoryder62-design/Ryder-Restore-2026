@@ -21,6 +21,8 @@ Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security
 | ![Home page: mobile wood-fired sauna in the Rotorua district](docs/img/home.png) | ![Booking page with a session date selected](docs/img/booking.png) |
 | **Admin: AI triage queue** | **Admin: run log and costs** |
 | ![AI-drafted reply to a test enquiry, waiting for admin approval](docs/img/triage.png) | ![Recent triage runs with model, token counts and cost](docs/img/runs.png) |
+| **Admin: session roster** | |
+| ![Admin roster calendar with upcoming sessions and seats booked](docs/img/admin.png) | |
 
 ## What it does
 
