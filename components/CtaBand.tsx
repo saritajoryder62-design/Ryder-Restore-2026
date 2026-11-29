@@ -1,6 +1,11 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { PRICE_PER_SEAT, SEATS_PER_SESSION, SESSION_LENGTH_MINUTES } from "@/lib/data";
+import {
+  CANCELLATION_POLICY,
+  PRICE_PER_SEAT,
+  SEATS_PER_SESSION,
+  SESSION_LENGTH_MINUTES,
+} from "@/lib/data";
 import { formatPrice } from "@/lib/utils";
 import { Reveal } from "@/components/Reveal";
 
@@ -22,7 +27,7 @@ export function CtaBand() {
           </h2>
           <p className="mx-auto mt-8 max-w-lg text-base leading-relaxed text-mist">
             Sessions run {SESSION_LENGTH_MINUTES} minutes with a maximum of {SEATS_PER_SESSION}{" "}
-            people. Free to reschedule up to 24 hours before you arrive.
+            people. {CANCELLATION_POLICY.short}
           </p>
           <Link
             href="/book#booking"

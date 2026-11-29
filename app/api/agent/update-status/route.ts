@@ -1,4 +1,4 @@
-import { isAdminSession, unauthorized } from "@/lib/agent/auth";
+import { adminUserId, unauthorized } from "@/lib/agent/auth";
 import { UpdateStatusSchema } from "@/lib/agent/schemas";
 import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
 
@@ -9,7 +9,8 @@ function fail(status: number, error: string) {
 }
 
 export async function PATCH(request: Request) {
-  if (!(await isAdminSession())) return unauthorized();
+  const userId = await adminUserId();
+  if (!userId) return unauthorized();
 
   const body = UpdateStatusSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return fail(400, "Invalid request body.");
@@ -33,7 +34,7 @@ export async function PATCH(request: Request) {
   // Only a pending draft can be dismissed: a sent one stays sent.
   const { data, error } = await admin
     .from("email_drafts")
-    .update({ status: "dismissed" })
+    .update({ status: "dismissed", dismissed_by: userId, dismissed_at: new Date().toISOString() })
     .eq("id", body.data.id)
     .eq("status", "pending")
     .select("id")

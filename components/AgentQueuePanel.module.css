@@ -480,6 +480,68 @@ button.badge:hover {
   }
 }
 
+/* ------------------------------------------------- audit: approvals and runs */
+
+.audit {
+  display: grid;
+  gap: 2.5rem;
+  margin-top: 2rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--clay);
+}
+
+.auditStat {
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.runsWrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+}
+
+.runs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.runs th {
+  padding: 0 0.75rem 0.5rem 0;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+  color: var(--stone);
+  white-space: nowrap;
+}
+
+.runs td {
+  padding: 0.625rem 0.75rem 0.625rem 0;
+  border-top: 1px solid var(--clay);
+  vertical-align: top;
+}
+
+.runs tr[data-outcome="failed"] td:nth-child(2),
+.runs tr[data-outcome="not_configured"] td:nth-child(2) {
+  color: var(--bad);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.runMeta {
+  display: block;
+  margin-top: 0.125rem;
+  max-width: 22rem;
+  font-size: 0.75rem;
+  color: var(--stone);
+}
+
 /* ------------------------------------------------------------- wider screens */
 
 @media (width >= 48rem) {
@@ -493,7 +555,8 @@ button.badge:hover {
 }
 
 @media (width >= 64rem) {
-  .columns {
+  .columns,
+  .audit {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: 3rem;
   }

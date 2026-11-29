@@ -10,7 +10,7 @@ export function Gallery() {
         <Reveal className="max-w-3xl">
           <p className="eyebrow text-stone">Gallery</p>
           <h2 className="mt-6 font-display text-section font-extralight text-ink">
-            Smoke, salt
+            Smoke, salt{" "}
             <span className="block text-stone">and a warm bench.</span>
           </h2>
         </Reveal>

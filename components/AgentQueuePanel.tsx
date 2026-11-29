@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Check, Play, Send, X } from "lucide-react";
 import type {
   AgentQueue,
+  AgentRun,
+  ApprovalStats,
   EmailDraft,
   HealthCheck,
   PrepTask,
@@ -34,6 +36,16 @@ const HEALTH_LABEL: Record<HealthCheck["status"], string> = {
 
 const DID_NOT_SAVE = "That did not go through. Try again in a moment.";
 
+const OUTCOME_LABEL: Record<AgentRun["outcome"], string> = {
+  ok: "Done",
+  nothing_to_do: "Nothing to do",
+  not_configured: "Not set up",
+  failed: "Failed",
+};
+
+const NO_AUDIT =
+  "Not recorded yet. Run supabase/migrations/agent_audit.sql in the Supabase SQL editor.";
+
 // Small helpers //
 async function call(url: string, method: "POST" | "PATCH", body: unknown) {
   try {
@@ -63,6 +75,15 @@ function checkedAt(iso: string) {
   });
 }
 
+function percent(part: number, whole: number) {
+  return whole === 0 ? 0 : Math.round((part / whole) * 100);
+}
+
+function nzd(amount: number | null) {
+  if (amount === null) return "—";
+  return amount < 0.01 ? "< $0.01" : `$${amount.toFixed(2)}`;
+}
+
 function triageMessage(triage: TriageSummary | undefined, health: HealthCheck | null | undefined) {
   const parts: string[] = [];
   if (health) parts.push(`Health check: ${HEALTH_LABEL[health.status].toLowerCase()}.`);
@@ -80,6 +101,8 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
   const [tasks, setTasks] = useState<PrepTask[]>(initial.tasks);
   const [drafts, setDrafts] = useState<EmailDraft[]>(initial.drafts);
   const [lastCheck, setLastCheck] = useState<HealthCheck | null>(initial.lastCheck);
+  const [runs, setRuns] = useState<AgentRun[] | null>(initial.runs);
+  const [approvals, setApprovals] = useState<ApprovalStats | null>(initial.approvals);
   const [running, setRunning] = useState(false);
   const [showChecks, setShowChecks] = useState(false);
   // Ids with a request in flight, so a row cannot be clicked twice.
@@ -121,6 +144,8 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
       setTasks(data.queue.tasks);
       setDrafts(data.queue.drafts);
       setLastCheck(data.queue.lastCheck);
+      setRuns(data.queue.runs);
+      setApprovals(data.queue.approvals);
     } else if (data.health) {
       setLastCheck(data.health);
     }
@@ -369,6 +394,79 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
                 );
               })}
             </ul>
+          )}
+        </div>
+      </div>
+
+      {/* Audit: what happened to the AI's drafts, and what each run cost */}
+      <div className={styles.audit}>
+        <div>
+          <h3 className={styles.subheading}>
+            Approvals, last 30 days
+            {approvals && approvals.decided > 0 && (
+              <span className={styles.count}>{approvals.decided} decided</span>
+            )}
+          </h3>
+          {approvals === null ? (
+            <p className={styles.empty}>{NO_AUDIT}</p>
+          ) : approvals.decided === 0 ? (
+            <p className={styles.empty}>
+              No customer drafts sent or dismissed yet. Test drafts do not count.
+            </p>
+          ) : (
+            <p className={styles.auditStat}>
+              Sent as drafted: {percent(approvals.sentAsDrafted, approvals.decided)}%, edited:{" "}
+              {percent(approvals.sentEdited, approvals.decided)}%, dismissed:{" "}
+              {percent(approvals.dismissed, approvals.decided)}%
+            </p>
+          )}
+        </div>
+
+        <div>
+          <h3 className={styles.subheading}>Recent runs</h3>
+          {runs === null ? (
+            <p className={styles.empty}>{NO_AUDIT}</p>
+          ) : runs.length === 0 ? (
+            <p className={styles.empty}>No runs logged yet.</p>
+          ) : (
+            <div className={styles.runsWrap}>
+              <table className={styles.runs}>
+                <thead>
+                  <tr>
+                    <th scope="col">When</th>
+                    <th scope="col">Result</th>
+                    <th scope="col">Made</th>
+                    <th scope="col">Tokens in / out</th>
+                    <th scope="col">Est. cost (NZD)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {runs.map((run) => (
+                    <tr key={run.id} data-outcome={run.outcome}>
+                      <td>
+                        {checkedAt(run.startedAt)}
+                        <span className={styles.runMeta}>
+                          {run.source === "cron" ? "Daily cron" : "Button"} · {run.model}
+                        </span>
+                      </td>
+                      <td>
+                        {OUTCOME_LABEL[run.outcome]}
+                        {run.error && <span className={styles.runMeta}>{run.error}</span>}
+                      </td>
+                      <td>
+                        {run.tasksCreated} {run.tasksCreated === 1 ? "task" : "tasks"},{" "}
+                        {run.draftsCreated} {run.draftsCreated === 1 ? "draft" : "drafts"}
+                      </td>
+                      <td className={styles.num}>
+                        {run.inputTokens.toLocaleString("en-NZ")} /{" "}
+                        {run.outputTokens.toLocaleString("en-NZ")}
+                      </td>
+                      <td className={styles.num}>{nzd(run.estCostNzd)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>

@@ -23,7 +23,7 @@ export default function BookPage() {
         <div className="shell">
           <p className="eyebrow text-clay">Reserve your seat</p>
           <h1 className="mt-6 max-w-3xl font-display text-section font-extralight text-bone">
-            Choose your hour
+            Choose your hour{" "}
             <span className="block text-mist-dim">by the water.</span>
           </h1>
           <p className="mt-8 max-w-lg text-base leading-relaxed text-mist">

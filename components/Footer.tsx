@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Flame } from "lucide-react";
-import { SOCIALS, type SaunaLocation } from "@/lib/data";
+import type { SaunaLocation } from "@/lib/data";
 import { formatDate } from "@/lib/utils";
 
 export function Footer({ locations }: { locations: SaunaLocation[] }) {
@@ -39,7 +39,8 @@ export function Footer({ locations }: { locations: SaunaLocation[] }) {
                 </Link>
                 {location.dates[0] && (
                   <p className="mt-1 text-xs text-mist-dim">
-                    Next: {formatDate(location.dates[0])}
+                    Next:{" "}
+                    <time dateTime={location.dates[0]}>{formatDate(location.dates[0])}</time>
                   </p>
                 )}
               </li>
@@ -85,30 +86,12 @@ export function Footer({ locations }: { locations: SaunaLocation[] }) {
                 Manage a booking
               </Link>
             </li>
-            <li>
-              <Link href="/admin" className="inline-block py-1 text-bone transition-colors hover:text-clay">
-                Admin portal
-              </Link>
-            </li>
           </ul>
         </div>
 
         <div>
-          <h2 className="eyebrow text-mist-dim">Follow the fire</h2>
+          <h2 className="eyebrow text-mist-dim">Get in touch</h2>
           <ul className="mt-6 space-y-4 text-sm">
-            {SOCIALS.map((social) => (
-              <li key={social.handle}>
-                <a
-                  href={social.href}
-                  aria-label={social.label}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block py-1 text-bone transition-colors hover:text-clay"
-                >
-                  {social.handle}
-                </a>
-              </li>
-            ))}
             <li>
               <a
                 href="mailto:kia-ora@ryderrestore.co.nz"

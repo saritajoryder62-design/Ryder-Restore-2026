@@ -52,7 +52,7 @@ export function Hero() {
           transition={{ duration: 0.9, delay: 0.08, ease }}
           className="mt-5 max-w-5xl font-display text-display font-extralight text-bone md:mt-6"
         >
-          Restore Your
+          Restore Your{" "}
           <span className="block text-clay">Element</span>
         </motion.h1>
 

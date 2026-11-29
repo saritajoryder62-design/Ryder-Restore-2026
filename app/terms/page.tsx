@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, type LegalSection } from "@/components/LegalPage";
-import { PRICE_PER_SEAT, SEATS_PER_SESSION } from "@/lib/data";
+import { CANCELLATION_POLICY, PRICE_PER_SEAT, SEATS_PER_SESSION } from "@/lib/data";
 import { HOLD_MINUTES } from "@/lib/stripe/client";
 import { formatPrice } from "@/lib/utils";
 
@@ -15,7 +15,7 @@ const EMAIL = "kia-ora@ryderrestore.co.nz";
 
 const SUMMARY = [
   "Pay in full when you book. Your seat is confirmed when you get our email with your booking reference.",
-  "Cancel more than 24 hours before your session for a full refund. Inside 24 hours there is no automatic refund, but you can still move to another session with room.",
+  CANCELLATION_POLICY.long,
   "If we cancel a session, you get a full refund.",
   "Sauna heat is not for everyone. Check with your doctor first if you are pregnant or have a heart condition, low blood pressure or an illness.",
 ];

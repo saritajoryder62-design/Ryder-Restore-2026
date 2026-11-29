@@ -32,7 +32,7 @@ async function run(source: "manual" | "cron", runSynthetic: boolean) {
 
   let triage: TriageSummary;
   try {
-    triage = await runTriage();
+    triage = await runTriage(source);
   } catch (cause) {
     console.error("[agent] triage crashed:", cause);
     const reason = cause instanceof Error ? cause.message : String(cause);

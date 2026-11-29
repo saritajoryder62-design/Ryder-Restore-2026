@@ -12,7 +12,7 @@ export function About() {
             <Reveal>
               <p className="eyebrow text-stone">About us</p>
               <h2 className="mt-6 max-w-2xl font-display text-section font-extralight text-ink">
-                A public sauna
+                A public sauna{" "}
                 <span className="block text-stone">for the whole coast.</span>
               </h2>
               <p className="mt-8 max-w-lg text-base leading-relaxed text-stone">
@@ -58,7 +58,7 @@ export function About() {
           <Reveal>
             <p className="eyebrow text-stone">Older than any gym</p>
             <h2 className="mt-6 max-w-2xl font-display text-section font-extralight text-ink">
-              Communal heat,
+              Communal heat,{" "}
               <span className="block text-stone">four thousand years of it.</span>
             </h2>
             <p className="mt-8 max-w-2xl text-base leading-relaxed text-stone">

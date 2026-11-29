@@ -35,7 +35,7 @@ export default async function AccountPage({
         <div className="shell">
           <p className="eyebrow text-clay">My bookings</p>
           <h1 className="mt-6 max-w-3xl font-display text-section font-extralight text-bone">
-            {email ? "Your time on the bench." : "Sign in with your email."}
+            {email ? "Your time on the bench." : "Sign in with your email."}{" "}
             {!email && <span className="block text-mist-dim">No password needed.</span>}
           </h1>
           <p className="mt-8 max-w-lg text-base leading-relaxed text-mist">
