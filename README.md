@@ -16,9 +16,9 @@ Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security
      - runs.png        /admin: the approval stats and the "Recent runs" table
      - mobile.png      the booking page on a phone -->
 
-| Booking | Admin: AI triage queue |
+| Home | Booking |
 | --- | --- |
-| ![Booking page](docs/img/booking.png) | ![Prep tasks and email drafts awaiting approval](docs/img/triage.png) |
+| ![Home page: mobile wood-fired sauna in the Rotorua district](docs/img/home.png) | ![Booking page with a session date selected](docs/img/booking.png) |
 
 ## What it does
 
