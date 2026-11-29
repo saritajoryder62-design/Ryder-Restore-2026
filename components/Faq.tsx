@@ -16,7 +16,7 @@ export function Faq() {
         <Reveal>
           <p className="eyebrow text-stone">Good to know</p>
           <h2 className="mt-6 font-display text-section font-extralight text-ink">
-            Questions,
+            Questions,{" "}
             <span className="block text-stone">answered.</span>
           </h2>
           <p className="mt-8 max-w-sm text-sm leading-relaxed text-stone">

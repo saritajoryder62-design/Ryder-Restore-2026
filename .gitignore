@@ -48,3 +48,5 @@ AGENTS.md
 playwright-report/
 test-results/
 .playwright/
+# Owner to-do list (local only)
+TODO.pdf

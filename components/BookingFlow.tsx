@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { ArrowRight, Flame, MapPin } from "lucide-react";
 import {
+  CANCELLATION_POLICY,
   PRICE_PER_SEAT,
   SEATS_PER_SESSION,
   type LocationId,
@@ -411,9 +412,8 @@ export function BookingFlow() {
             )}
           </button>
           <p className="mt-4 max-w-md text-xs leading-relaxed text-stone">
-            Payment is taken securely by Stripe — your card details never touch this site. Cancel
-            more than 24 hours before your session for an automatic refund. By booking you agree
-            to our{" "}
+            Payment is taken securely by Stripe — your card details never touch this site.{" "}
+            {CANCELLATION_POLICY.short} By booking you agree to our{" "}
             <Link href="/terms" className="text-ember-700 underline underline-offset-4">
               terms
             </Link>{" "}

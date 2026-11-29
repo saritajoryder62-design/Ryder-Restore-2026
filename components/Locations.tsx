@@ -20,7 +20,7 @@ export function Locations() {
         <Reveal className="max-w-3xl">
           <p className="eyebrow text-stone">Where we park</p>
           <h2 className="mt-6 font-display text-section font-extralight text-ink">
-            Three places we park,
+            Three places we park,{" "}
             <span className="block text-stone">one travelling fire.</span>
           </h2>
           <p className="mt-8 max-w-xl text-base leading-relaxed text-stone">
@@ -80,7 +80,7 @@ export function Locations() {
                             className="flex items-center justify-between gap-4 rounded-xl px-3 py-3 -mx-3 transition-colors hover:bg-linen"
                           >
                             <span className="text-sm text-ink">
-                              {formatDate(session.date)}
+                              <time dateTime={session.date}>{formatDate(session.date)}</time>
                               <span className="text-stone"> · {formatTime(session.start)}</span>
                             </span>
                             <SeatBadge
@@ -95,13 +95,18 @@ export function Locations() {
                           </Link>
                         </li>
                       ))}
+                      {sessions.length === 0 && (
+                        <li className="py-3 text-sm text-stone">
+                          No sessions here yet. New dates go up a week at a time.
+                        </li>
+                      )}
                     </ul>
 
                     <Link
                       href={`/book#booking`}
                       className="mt-8 inline-flex w-fit items-center gap-2.5 rounded-full border border-ember-700 px-6 py-3 text-sm font-medium text-ink transition-colors hover:bg-ember-700 hover:text-bone"
                     >
-                      All {location.dates.length} dates
+                      {location.dates.length > 0 ? `All ${location.dates.length} dates` : "See all dates"}
                       <ArrowUpRight className="size-4" strokeWidth={1.75} aria-hidden />
                     </Link>
                   </div>

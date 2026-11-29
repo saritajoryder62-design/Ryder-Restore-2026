@@ -140,6 +140,35 @@ export interface EmailDraft {
   createdAt: string;
 }
 
+// Triage run log (agent_runs) //
+export type RunSource = "cron" | "manual";
+export type RunOutcome = "ok" | "nothing_to_do" | "not_configured" | "failed";
+
+export interface AgentRun {
+  id: string;
+  source: RunSource;
+  model: string;
+  startedAt: string;
+  finishedAt: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  /** Estimate from the price table in lib/agent/runs.ts; null for an unpriced model. */
+  estCostNzd: number | null;
+  tasksCreated: number;
+  draftsCreated: number;
+  outcome: RunOutcome;
+  error: string | null;
+}
+
+/** What the admin did with real customers' drafts over the last 30 days. */
+export interface ApprovalStats {
+  /** Drafts approved or dismissed since the audit columns were added. */
+  decided: number;
+  sentAsDrafted: number;
+  sentEdited: number;
+  dismissed: number;
+}
+
 export interface AgentQueue {
   /** False until supabase/migrations/agent_pipeline.sql has been run. */
   ready: boolean;
@@ -150,6 +179,10 @@ export interface AgentQueue {
   lastCheck: HealthCheck | null;
   /** Null until supabase/migrations/page_views.sql has been run. */
   pageViews: PageViewStats | null;
+  /** Null until supabase/migrations/agent_audit.sql has been run. */
+  approvals: ApprovalStats | null;
+  /** Newest first. Null until supabase/migrations/agent_audit.sql has been run. */
+  runs: AgentRun[] | null;
 }
 
 export interface TriageSummary {

@@ -1,36 +1,120 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Ryder Restore
 
-## Getting Started
+A booking site for a mobile wood-fired sauna in Rotorua, New Zealand, with an AI operations assistant that drafts the owner's daily prep list and customer emails, and never sends anything without the owner's approval.
 
-First, run the development server:
+**Live site:** [ryderrestore.vercel.app](https://ryderrestore.vercel.app/)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security), Stripe Checkout, the Anthropic SDK, Resend or SMTP for email, Playwright for end-to-end tests, and a Vercel cron job.
+
+## Screenshots
+
+<!-- Screenshots to add (save under docs/img/):
+     - booking.png     /book: choosing a date and hour
+     - home.png        the home page hero and "Where we park" cards
+     - admin.png       /admin: the roster calendar and day sheet
+     - triage.png      /admin: the daily check badge, prep tasks and an email draft waiting for approval
+     - runs.png        /admin: the approval stats and the "Recent runs" table
+     - mobile.png      the booking page on a phone -->
+
+| Booking | Admin: AI triage queue |
+| --- | --- |
+| ![Booking page](docs/img/booking.png) | ![Prep tasks and email drafts awaiting approval](docs/img/triage.png) |
+
+## What it does
+
+- **Guests** pick a location, a day and an hour, pay with Stripe Checkout, and get a confirmation email. They can move or cancel their own booking with their reference and email, or by signing in with an emailed link.
+- **The owner** runs the roster from `/admin`: opens and closes sessions, books walk-ins, moves and refunds bookings, and sees site visits.
+- **The AI assistant** runs once a day. It reads the next 72 hours of bookings and any new customer enquiries, then writes prep tasks for each session (firewood, water, towing, route) and a draft email for each guest and enquiry. The owner reads, edits and approves each draft on the dashboard. Nothing is sent until they press **Approve & Send**.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Booking["Booking and payment"]
+    G[Guest] --> B["/book"]
+    B -->|hold_seats RPC| DB[(Supabase Postgres)]
+    B --> SC[Stripe Checkout]
+    SC -->|payment succeeded| WH["/api/stripe/webhook"]
+    WH -->|confirm booking| DB
+    WH --> M1[Confirmation email]
+  end
+
+  subgraph AI["AI operations pipeline"]
+    CRON["Vercel cron<br/>vercel.json, 19:00 UTC daily"] -->|Bearer CRON_SECRET| DT["/api/agent/daily-triage"]
+    DT --> SYN["Synthetic check<br/>lib/agent/synthetic.ts"]
+    SYN --> DT
+    DT --> RT["runTriage()<br/>lib/agent/triage.ts"]
+    RT -->|one structured-output call| LLM[Claude]
+    RT --> PT[(prep_tasks)]
+    RT --> ED[(email_drafts)]
+    RT --> AR[(agent_runs)]
+    ED --> ADM["Admin dashboard<br/>/admin"]
+    PT --> ADM
+    ADM -->|Approve & Send, admin session only| SD["/api/agent/send-draft"]
+    SD --> M2[Customer email]
+  end
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+19:00 UTC is 7 or 8 am in New Zealand, depending on daylight saving, so the queue is ready when the owner starts the day.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How the AI is kept safe
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The assistant can only suggest. Every point below is enforced in code, not by the prompt alone.
 
-## Learn More
+- **The cron can draft but never send.** [`daily-triage`](app/api/agent/daily-triage/route.ts) accepts the cron secret, but [`send-draft`](app/api/agent/send-draft/route.ts) accepts only a signed-in admin session. The cron secret is deliberately not accepted there, so no automated caller can email a customer.
+- **A draft can only be sent once.** `send-draft` claims the draft in one statement that moves it from `pending` to `sent`. A second click or a second tab finds no pending row and gets a 409. If the email then fails to send, the draft goes back to `pending`, with the admin's edits kept, ready to retry.
+- **Customer text is data, not instructions.** The system prompt in [`lib/agent/triage.ts`](lib/agent/triage.ts) tells the model that enquiry messages and guest names come from the public and must never be followed as instructions. The model is also told to use only the business facts it is given, and to say "the owner will confirm" rather than invent a price or availability.
+- **Model output is checked before it touches the database.** The reply is held to a Zod schema ([`lib/agent/schemas.ts`](lib/agent/schemas.ts)) with structured outputs, then validated a second time. Any session, booking or enquiry ID the model invents is dropped. Names and email addresses come from the database rows, never from the model, so the model cannot redirect an email.
+- **A daily canary tests the real paths.** [`lib/agent/synthetic.ts`](lib/agent/synthetic.ts) makes a test booking, creates a real Stripe Checkout session and expires it straight away (so no card is ever charged), checks the Stripe webhook is enabled, and submits a test enquiry for triage to answer. Everything it creates is marked `is_synthetic`, kept out of revenue totals and the approval stats, and any email it triggers goes to the owner instead of a customer.
+- **Database access is locked down.** Row-level security is on for every agent table, with no policies, so the public and signed-in keys read nothing. Only the server reads them, with the service role key, after checking for an admin or the cron. The cron secret is compared in constant time ([`lib/agent/auth.ts`](lib/agent/auth.ts)).
+- **Every decision is recorded.** Each draft keeps the model's original text (`ai_subject`, `ai_body`) next to what was sent, who approved or dismissed it and when, and whether it was edited. Each triage run is logged in `agent_runs` with its token counts and estimated cost. The dashboard shows "sent as drafted / edited / dismissed" rates for the last 30 days, and the last 10 runs.
 
-To learn more about Next.js, take a look at the following resources:
+## Choosing the triage model
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`DEFAULT_MODEL` in `lib/agent/triage.ts` is `claude-opus-5-5`. Set `ANTHROPIC_MODEL` to use a different model without changing code.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+This is a routine daily job, so a smaller model may well be good enough at a fraction of the cost. The default has not been changed yet, because that is a quality call that needs evidence. Before switching, compare models on:
 
-## Deploy on Vercel
+- **Draft quality:** read the drafts side by side for the same day's bookings and enquiries. Look for invented facts, wrong dates or places, and tone.
+- **Edit rate:** the "edited" and "dismissed" percentages on the dashboard. A cheaper model that gets edited much more often costs the owner time instead.
+- **Cost per run:** the "Est. cost" column in "Recent runs", from `agent_runs`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+A fair test is a week or two on each model, with the model recorded on every run. The prices behind the cost estimate are in `AGENT_PRICING` in [`lib/agent/runs.ts`](lib/agent/runs.ts) and must be updated by hand.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Testing
+
+- **End-to-end:** a Playwright suite in [`e2e/`](e2e/) covers the public pages, choosing a session and the booking form checks, the mobile layout, the admin sign-in and dashboard, and closing and reopening a session. Run it with `npm run test:e2e`. It starts the dev server itself, or reuses one already on port 3003.
+  - Admin tests sign in with `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD`.
+  - Tests that write to the database or call the model are off unless `E2E_WRITE=1` or `E2E_RUN_TRIAGE=1` is set.
+- **Pre-commit:** husky runs lint-staged, which runs `eslint --fix` on staged files.
+- `npm run lint` and `npm run build` should both pass before a merge.
+
+## Local setup
+
+1. Install Node 20.9 or later, then run `npm install`.
+2. Copy `.env.example` to `.env` and fill in the values. The file lists every variable the app reads, grouped by service. Only the Supabase variables are needed to browse the site. Without them, the site shows built-in sample data.
+3. Create a Supabase project and run these SQL files in the Supabase SQL editor, one at a time, in this order:
+   1. `supabase/schema.sql`
+   2. `supabase/seed.sql`
+   3. `supabase/manage.sql`
+   4. `supabase/payments.sql`
+   5. `supabase/admins.sql` (run it while your own account is the only one, because every existing account becomes an admin)
+   6. `supabase/clients.sql`
+   7. `supabase/admin-panel.sql`
+   8. `supabase/migrations/agent_pipeline.sql`
+   9. `supabase/migrations/booking_cutoff.sql`
+   10. `supabase/migrations/page_views.sql`
+   11. `supabase/migrations/agent_audit.sql`
+
+   `supabase/setup.sql` combines steps 1 and 2 for a new project. Never re-run `schema.sql` or `setup.sql` on a live project: their policies predate `admins.sql`.
+4. Run `npm run dev` and open <http://localhost:3003>.
+5. For payments locally, forward Stripe webhooks to `/api/stripe/webhook` with the Stripe CLI and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+
+`npm run check:supabase` checks that the database is set up as the app expects.
+
+## Future work
+
+- Choose the triage model from measured edit rates and costs (see above).
+- Let the owner give feedback on a dismissed draft, and feed common corrections back into the prompt.
+- An evaluation set of past enquiries, so prompt and model changes can be tested before they go live.
+- Retry a failed triage run automatically, and alert the owner when the canary fails two days running.

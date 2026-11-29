@@ -45,7 +45,7 @@ export function LegalPage({
         <div className="shell">
           <p className="eyebrow text-clay">{eyebrow}</p>
           <h1 className="mt-6 max-w-3xl font-display text-section font-extralight text-bone">
-            {title}
+            {title}{" "}
             <span className="block text-mist-dim">{titleTail}</span>
           </h1>
           <p className="mt-8 max-w-lg text-base leading-relaxed text-mist">{lede}</p>

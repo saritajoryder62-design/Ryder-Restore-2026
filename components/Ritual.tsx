@@ -39,7 +39,7 @@ export function Ritual() {
           <Reveal>
             <p className="eyebrow text-stone">The ritual</p>
             <h2 className="mt-6 font-display text-section font-extralight text-ink">
-              Three rounds,
+              Three rounds,{" "}
               <span className="block text-stone">sixty minutes.</span>
             </h2>
             <p className="mt-8 max-w-lg text-base leading-relaxed text-stone">

@@ -77,7 +77,7 @@ export function AdminDashboard({
     seatsLeft,
     seatsTaken,
     locationById,
-    upcoming,
+    allSessions,
     cancelBookingAsAdmin,
     moveBookingAsAdmin,
     setSessionStatus,
@@ -115,10 +115,10 @@ export function AdminDashboard({
 
   const visible = useMemo(
     () =>
-      upcoming.filter(
+      allSessions.filter(
         (session) => locationFilter === "all" || session.locationId === locationFilter,
       ),
-    [upcoming, locationFilter],
+    [allSessions, locationFilter],
   );
 
   /** Sessions in the next 30 days, grouped by date. */
@@ -201,7 +201,7 @@ export function AdminDashboard({
     seatsLeft,
     seatsTaken,
     bookingsFor,
-    sessions: upcoming,
+    sessions: allSessions,
     today,
     cancelBooking: cancelBookingAsAdmin,
     moveBooking: moveBookingAsAdmin,

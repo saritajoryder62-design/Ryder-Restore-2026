@@ -20,17 +20,22 @@ export function isCronRequest(request: Request) {
 }
 
 // Same test as requireAdmin() in app/actions.ts: signed in and on the admins list //
-export async function isAdminSession() {
-  if (!supabaseConfigured()) return false;
+// Returns the admin's user id, for the audit trail, or null for anyone else.
+export async function adminUserId(): Promise<string | null> {
+  if (!supabaseConfigured()) return null;
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return false;
+  if (!user) return null;
 
   const { data: isAdmin } = await supabase.rpc("is_admin");
-  return isAdmin === true;
+  return isAdmin === true ? user.id : null;
+}
+
+export async function isAdminSession() {
+  return (await adminUserId()) !== null;
 }
 
 export async function agentCaller(request: Request): Promise<AgentCaller | null> {

@@ -10,6 +10,7 @@ import {
   type Session,
 } from "@/lib/data";
 import type { AvailabilityRow, BookingRow, LocationRow } from "@/lib/supabase/types";
+import { nzToday } from "@/lib/utils";
 
 export interface Roster {
   locations: SaunaLocation[];
@@ -67,7 +68,10 @@ function toBooking(row: BookingRow): Booking {
 }
 
 function toLocation(row: LocationRow, sessions: Session[]): SaunaLocation {
-  const mine = sessions.filter((s) => s.locationId === row.id);
+  // Only today onwards: the footer's "Next:" date and the home page's
+  // "All N dates" count read these, and a past day is never "next".
+  const today = nzToday();
+  const mine = sessions.filter((s) => s.locationId === row.id && s.date >= today);
   return {
     id: row.id as SaunaLocation["id"],
     name: row.name,

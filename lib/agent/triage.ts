@@ -1,11 +1,18 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { ARRIVAL_NOTES, PRICE_PER_SEAT, SEATS_PER_SESSION } from "@/lib/data";
+import { ARRIVAL_NOTES, CANCELLATION_POLICY, PRICE_PER_SEAT, SEATS_PER_SESSION } from "@/lib/data";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
 import { addDays, nzToday } from "@/lib/utils";
-import { TriageOutputSchema, type TriageOutput, type TriageSummary } from "@/lib/agent/schemas";
+import {
+  TriageOutputSchema,
+  type RunOutcome,
+  type RunSource,
+  type TriageOutput,
+  type TriageSummary,
+} from "@/lib/agent/schemas";
+import { recordRun } from "@/lib/agent/runs";
 import { HOUR_MS, nzStartsAt } from "@/lib/agent/time";
 
 // Daily AI triage: upcoming bookings + new enquiries -> prep tasks + email drafts //
@@ -19,8 +26,21 @@ const WINDOW_HOURS = 72;
 const MAX_BOOKINGS = 25;
 const MAX_ENQUIRIES = 15;
 
-/** Override with ANTHROPIC_MODEL to trade cost against quality. */
+/**
+ * Override with ANTHROPIC_MODEL to trade cost against quality. See "Choosing
+ * the triage model" in README.md before changing the default.
+ */
 const DEFAULT_MODEL = "claude-opus-5-5";
+
+function triageModel() {
+  return process.env.ANTHROPIC_MODEL ?? DEFAULT_MODEL;
+}
+
+/** Tokens the model call used, filled in by callModel() for the run log. */
+interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+}
 
 interface EnquiryRow {
   id: string;
@@ -179,7 +199,7 @@ function buildUserMessage(work: Workload) {
       privateHire: "Booking all 8 seats on a session closes it to everyone else.",
       heat: "Wood-fired, held at 85 to 95 degrees C. Three rounds of heat with cold plunges between.",
       arrivalNotes: ARRIVAL_NOTES,
-      changes: "Free to reschedule or cancel up to 24 hours before the session.",
+      changes: CANCELLATION_POLICY.long,
       locations: [...new Set(work.sessions.map((session) => session.location))]
         .filter((location) => location !== undefined)
         .map((location) => ({ name: location.name, meetPoint: location.meet_point, about: location.blurb })),
@@ -214,11 +234,11 @@ function buildUserMessage(work: Workload) {
 }
 
 // Step 3: one model call, with the reply held to the Zod schema //
-async function callModel(work: Workload): Promise<TriageOutput> {
+async function callModel(work: Workload, usage: Usage): Promise<TriageOutput> {
   const client = new Anthropic();
 
   const response = await client.messages.parse({
-    model: process.env.ANTHROPIC_MODEL ?? DEFAULT_MODEL,
+    model: triageModel(),
     max_tokens: 16000,
     system: SYSTEM_PROMPT,
     messages: [{ role: "user", content: buildUserMessage(work) }],
@@ -227,6 +247,10 @@ async function callModel(work: Workload): Promise<TriageOutput> {
       format: zodOutputFormat(TriageOutputSchema),
     },
   });
+
+  // Recorded before the checks below: a cut-off or refused reply is still billed.
+  usage.inputTokens = response.usage.input_tokens;
+  usage.outputTokens = response.usage.output_tokens;
 
   if (response.stop_reason === "refusal") {
     throw new Error("The model declined this request.");
@@ -281,11 +305,16 @@ async function save(admin: Admin, work: Workload, output: TriageOutput) {
     if (!booking && !enquiry) continue;
     if (!draft.subject.trim() || !draft.body.trim()) continue;
 
+    const subject = draft.subject.trim().slice(0, 200);
+    const body = draft.body.trim().slice(0, 10000);
     const { error } = await admin.from("email_drafts").insert({
       customer_name: booking?.name ?? enquiry?.customer_name,
       customer_email: booking?.email ?? enquiry?.customer_email,
-      draft_subject: draft.subject.trim().slice(0, 200),
-      draft_body: draft.body.trim().slice(0, 10000),
+      // draft_* is what the admin edits; ai_* keeps the model's own words.
+      draft_subject: subject,
+      draft_body: body,
+      ai_subject: subject,
+      ai_body: body,
       ai_summary: draft.summary.trim().slice(0, 1000),
       booking_id: booking?.id ?? null,
       enquiry_id: enquiry?.id ?? null,
@@ -314,7 +343,36 @@ async function save(admin: Admin, work: Workload, output: TriageOutput) {
   return { tasksCreated, draftsCreated };
 }
 
-export async function runTriage(): Promise<TriageSummary> {
+// One run, logged to agent_runs whatever happens //
+export async function runTriage(source: RunSource): Promise<TriageSummary> {
+  const startedAt = new Date().toISOString();
+  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  const log = (outcome: RunOutcome, summary: TriageSummary | null, error: string | null) =>
+    recordRun({
+      source,
+      model: triageModel(),
+      startedAt,
+      ...usage,
+      tasksCreated: summary?.tasksCreated ?? 0,
+      draftsCreated: summary?.draftsCreated ?? 0,
+      outcome,
+      error,
+    });
+
+  let result: { outcome: RunOutcome; summary: TriageSummary };
+  try {
+    result = await triage(usage);
+  } catch (cause) {
+    await log("failed", null, cause instanceof Error ? cause.message : String(cause));
+    throw cause;
+  }
+
+  const failed = result.outcome === "failed" || result.outcome === "not_configured";
+  await log(result.outcome, result.summary, failed ? result.summary.message : null);
+  return result.summary;
+}
+
+async function triage(usage: Usage): Promise<{ outcome: RunOutcome; summary: TriageSummary }> {
   const admin = createAdminClient();
   const work = await loadWorkload(admin);
 
@@ -327,19 +385,22 @@ export async function runTriage(): Promise<TriageSummary> {
   const nothingToDo =
     work.sessionsToPrep.size === 0 && work.bookingsToDraft.length === 0 && work.enquiries.length === 0;
   if (nothingToDo) {
-    return { ...emptySummary("Nothing new to triage."), ...counts, ran: true };
+    return {
+      outcome: "nothing_to_do",
+      summary: { ...emptySummary("Nothing new to triage."), ...counts, ran: true },
+    };
   }
 
   if (!aiConfigured()) {
     return {
-      ...emptySummary("AI triage is not switched on: set ANTHROPIC_API_KEY."),
-      ...counts,
+      outcome: "not_configured",
+      summary: { ...emptySummary("AI triage is not switched on: set ANTHROPIC_API_KEY."), ...counts },
     };
   }
 
   let output: TriageOutput;
   try {
-    output = await callModel(work);
+    output = await callModel(work, usage);
   } catch (cause) {
     // Most specific first, so the admin is told what to actually do about it.
     let reason = cause instanceof Error ? cause.message : String(cause);
@@ -349,7 +410,7 @@ export async function runTriage(): Promise<TriageSummary> {
     else if (cause instanceof Anthropic.APIError) reason = `The AI service returned ${cause.status}.`;
 
     console.error("[agent] triage model call failed:", cause);
-    return { ...emptySummary(`AI triage failed: ${reason}`), ...counts };
+    return { outcome: "failed", summary: { ...emptySummary(`AI triage failed: ${reason}`), ...counts } };
   }
 
   const saved = await save(admin, work, output);
@@ -357,5 +418,5 @@ export async function runTriage(): Promise<TriageSummary> {
     `[agent] triage wrote ${saved.tasksCreated} prep tasks and ${saved.draftsCreated} drafts`,
   );
 
-  return { ran: true, message: null, ...counts, ...saved };
+  return { outcome: "ok", summary: { ran: true, message: null, ...counts, ...saved } };
 }

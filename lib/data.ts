@@ -5,6 +5,18 @@ export const SESSION_LENGTH_MINUTES = 60;
 export const BOOKING_CUTOFF_MINUTES = 15;
 
 /**
+ * The cancellation policy, in one place. The booking form, the home page, the
+ * FAQ, the terms page and the AI triage prompt all read it from here, so what
+ * the site promises and what the AI tells customers cannot drift apart. It
+ * matches the refund rule in app/actions.ts (isMoreThanADayAway).
+ */
+export const CANCELLATION_POLICY = {
+  short:
+    "Cancel more than 24 hours before for a full refund. Move to another session with room at no cost, up until yours starts.",
+  long: "Cancel more than 24 hours before your session for a full refund. Inside 24 hours there is no automatic refund, but you can still move to another session with room, at no cost, up until your session starts.",
+} as const;
+
+/**
  * What a guest needs to know before they turn up. Shown on the confirmation
  * screen and repeated in the confirmation email, so it lives here rather than
  * being written out twice.
@@ -173,6 +185,8 @@ export interface ExpectCard {
   summary: string;
   items: string[];
   image: string;
+  /** Describes the photo for screen readers. */
+  alt: string;
 }
 
 export const EXPECT_CARDS: ExpectCard[] = [
@@ -186,6 +200,7 @@ export const EXPECT_CARDS: ExpectCard[] = [
       "Jandals and a warm layer for after the plunge",
     ],
     image: "/images/sauna-interior.jpg",
+    alt: "Inside the sauna: two tiers of timber benches, a stone-topped wood stove and a water bucket, with a curved window onto open grass",
   },
   {
     title: "The community vibe",
@@ -197,6 +212,7 @@ export const EXPECT_CARDS: ExpectCard[] = [
       "Phones stay in the basket by the door",
     ],
     image: "/images/community.jpg",
+    alt: "Two guests on facing benches as steam rises from the stove, one ladling water onto the stones",
   },
   {
     title: "Arrive prepared",
@@ -208,6 +224,7 @@ export const EXPECT_CARDS: ExpectCard[] = [
       "Rest 10 minutes after your last round before driving",
     ],
     image: "/images/steam-dawn.jpg",
+    alt: "A swimmer up to his neck in cold water under a stormy dawn sky",
   },
 ];
 
@@ -276,18 +293,12 @@ export const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Can I change or cancel my booking?",
-    a: "Reschedule or cancel free of charge up to 24 hours before your session. Inside 24 hours we can move you to another slot in the same week if there is space.",
+    a: CANCELLATION_POLICY.long,
   },
   {
     q: "Is it safe for everyone?",
     a: "Sauna is not advised during pregnancy, or with heart conditions, low blood pressure or acute illness without medical advice. Under-16s must be with a caregiver. If in doubt, talk to your GP first.",
   },
-];
-
-export const SOCIALS = [
-  { label: "Ryder Restore on Instagram", handle: "Instagram", href: "https://instagram.com" },
-  { label: "Ryder Restore on Facebook", handle: "Facebook", href: "https://facebook.com" },
-  { label: "Ryder Restore on TikTok", handle: "TikTok", href: "https://tiktok.com" },
 ];
 
 export interface WellbeingPillar {

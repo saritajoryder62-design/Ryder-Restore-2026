@@ -18,6 +18,7 @@ import {
   type ActionResult,
 } from "@/app/actions";
 import type { LocationId, SaunaLocation, Session } from "@/lib/data";
+import { nzToday } from "@/lib/utils";
 
 interface NewBooking {
   sessionId: string;
@@ -39,7 +40,9 @@ interface BookingState {
   seatsTaken: (sessionId: string) => number;
   seatsLeft: (sessionId: string) => number;
   sessionById: (sessionId: string) => Session | undefined;
-  /** Every session, soonest first. */
+  /** Every session, past ones included, soonest first. For the admin roster. */
+  allSessions: Session[];
+  /** Sessions from today (New Zealand time) on, soonest first. Never a past day. */
   upcoming: Session[];
   /** Holds the seats and returns the Stripe Checkout URL to send the guest to. */
   startCheckout: (booking: NewBooking) => Promise<ActionResult<{ url: string; reference: string }>>;
@@ -118,7 +121,15 @@ export function BookingProvider({
     [sessionMap, taken],
   );
 
-  const upcoming = useMemo(() => [...sessions].sort(byWhen), [sessions]);
+  const allSessions = useMemo(() => [...sessions].sort(byWhen), [sessions]);
+  // The roster holds past sessions too (the admin needs them). Dropping past
+  // days here, not only after the clock has mounted, keeps them out of the
+  // server-rendered HTML as well. Sessions that started earlier today are
+  // still removed by the useNow() check in each component.
+  const upcoming = useMemo(() => {
+    const today = nzToday();
+    return allSessions.filter((session) => session.date >= today);
+  }, [allSessions]);
 
   const beginCheckout = useCallback(
     async (input: NewBooking) => {
@@ -176,6 +187,7 @@ export function BookingProvider({
       seatsTaken,
       seatsLeft,
       sessionById: (id: string) => sessionMap.get(id),
+      allSessions,
       upcoming,
       startCheckout: beginCheckout,
       cancelBookingAsAdmin,
@@ -192,6 +204,7 @@ export function BookingProvider({
       seatsTaken,
       seatsLeft,
       sessionMap,
+      allSessions,
       upcoming,
       beginCheckout,
       cancelBookingAsAdmin,

@@ -50,6 +50,33 @@ test.describe("home page", () => {
     await expect(question).toHaveAttribute("aria-expanded", "false");
   });
 
+  // Past sessions stay in the roster for the admin, so this guards the public
+  // side. Run once without JavaScript, because the bug this catches showed up
+  // in the server-rendered HTML before the browser clock took over.
+  for (const javaScriptEnabled of [false, true]) {
+    test(`every date shown is today or later (JavaScript ${javaScriptEnabled ? "on" : "off"})`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({ javaScriptEnabled });
+      const page = await context.newPage();
+      await page.goto("/");
+
+      const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Pacific/Auckland",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+
+      const dates = await page.locator("time[datetime]").evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("datetime") ?? ""),
+      );
+      for (const date of dates) expect(date >= today, `${date} is before ${today}`).toBe(true);
+
+      await context.close();
+    });
+  }
+
   test("Book Session button opens the booking page", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Book Session" }).click();

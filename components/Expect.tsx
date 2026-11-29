@@ -10,7 +10,7 @@ export function Expect() {
         <Reveal className="max-w-3xl">
           <p className="eyebrow text-clay">What to expect</p>
           <h2 className="mt-6 font-display text-section font-extralight text-bone">
-            Your first hour,
+            Your first hour,{" "}
             <span className="block text-mist-dim">start to finish.</span>
           </h2>
           <p className="mt-8 max-w-xl text-base leading-relaxed text-mist">
@@ -26,7 +26,7 @@ export function Expect() {
                 <div className="relative aspect-[4/3] overflow-hidden">
                   <Image
                     src={card.image}
-                    alt=""
+                    alt={card.alt}
                     fill
                     sizes="(min-width: 768px) 32vw, 92vw"
                     className="object-cover"

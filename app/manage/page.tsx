@@ -14,7 +14,7 @@ export default function ManagePage() {
         <div className="shell">
           <p className="eyebrow text-clay">Your booking</p>
           <h1 className="mt-6 max-w-3xl font-display text-section font-extralight text-bone">
-            Change of plans
+            Change of plans{" "}
             <span className="block text-mist-dim">is no drama.</span>
           </h1>
           <p className="mt-8 max-w-lg text-base leading-relaxed text-mist">

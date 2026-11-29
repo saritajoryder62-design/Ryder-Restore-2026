@@ -8,7 +8,7 @@ export function Etiquette() {
         <Reveal className="max-w-3xl">
           <p className="eyebrow text-clay">Sauna etiquette</p>
           <h2 className="mt-6 font-display text-section font-extralight text-bone">
-            Eight rules,
+            Eight rules,{" "}
             <span className="block text-mist-dim">and none of them are difficult.</span>
           </h2>
           <p className="mt-8 max-w-xl text-base leading-relaxed text-mist">

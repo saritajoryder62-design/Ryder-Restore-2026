@@ -1,4 +1,4 @@
-import { isAdminSession, unauthorized } from "@/lib/agent/auth";
+import { adminUserId, unauthorized } from "@/lib/agent/auth";
 import { draftEmail } from "@/lib/agent/email";
 import { SendDraftSchema } from "@/lib/agent/schemas";
 import { mailerConfigured, ownerEmail, sendMail } from "@/lib/email/mailer";
@@ -15,7 +15,9 @@ function fail(status: number, error: string) {
 }
 
 export async function POST(request: Request) {
-  if (!(await isAdminSession())) return unauthorized();
+  // The admin's id goes on the draft as approved_by, so it is clear who sent it.
+  const approvedBy = await adminUserId();
+  if (!approvedBy) return unauthorized();
 
   const body = SendDraftSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) {
@@ -28,6 +30,22 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
+  // The model's original text, to record whether the admin changed it. Read
+  // only: the claim below is still the one step that decides who sends it.
+  const { data: original, error: readError } = await admin
+    .from("email_drafts")
+    .select("ai_subject, ai_body")
+    .eq("id", draftId)
+    .maybeSingle();
+  if (readError) {
+    console.error("[agent] could not read draft", draftId, readError.message);
+    return fail(500, "Could not read that draft. Nothing was sent.");
+  }
+  const edited =
+    original?.ai_subject != null &&
+    original?.ai_body != null &&
+    (original.ai_subject !== subject || original.ai_body !== text);
+
   // Claim the draft: pending -> sent in one statement. A second click, or a
   // second tab, finds no pending row and stops here, so nobody gets it twice.
   const { data: claimed, error: claimError } = await admin
@@ -37,6 +55,8 @@ export async function POST(request: Request) {
       sent_at: new Date().toISOString(),
       draft_subject: subject,
       draft_body: text,
+      approved_by: approvedBy,
+      edited,
     })
     .eq("id", draftId)
     .eq("status", "pending")

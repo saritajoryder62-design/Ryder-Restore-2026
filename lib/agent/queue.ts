@@ -1,9 +1,11 @@
 import "server-only";
 import { z } from "zod";
 import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
+import { getRecentRuns } from "@/lib/agent/runs";
 import {
   HealthCheckItemSchema,
   type AgentQueue,
+  type ApprovalStats,
   type EmailDraft,
   type HealthCheck,
   type PageViewStats,
@@ -19,7 +21,16 @@ const NOT_SET_UP =
   "The agent tables are not in the database yet. Run supabase/migrations/agent_pipeline.sql in the Supabase SQL editor.";
 
 function notReady(notice: string): AgentQueue {
-  return { ready: false, notice, tasks: [], drafts: [], lastCheck: null, pageViews: null };
+  return {
+    ready: false,
+    notice,
+    tasks: [],
+    drafts: [],
+    lastCheck: null,
+    pageViews: null,
+    approvals: null,
+    runs: null,
+  };
 }
 
 interface TaskRow {
@@ -80,6 +91,44 @@ async function getPageViews(admin: ReturnType<typeof createAdminClient>): Promis
   return stats;
 }
 
+// Approve / edit / dismiss rates for real customers. Null before agent_audit.sql //
+// Only drafts decided after the audit columns existed are counted: an older
+// sent draft has no approved_by, and its AI text was overwritten by the edit,
+// so there is no telling whether it was changed.
+async function getApprovalStats(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<ApprovalStats | null> {
+  const since = new Date(Date.now() - 30 * 24 * HOUR_MS).toISOString();
+  const { data, error } = await admin
+    .from("email_drafts")
+    .select("status, edited, approved_by, dismissed_by")
+    .eq("is_synthetic", false)
+    .in("status", ["sent", "dismissed"])
+    .or(`sent_at.gte.${since},dismissed_at.gte.${since}`)
+    .limit(5000);
+
+  if (error) return null;
+
+  const stats: ApprovalStats = { decided: 0, sentAsDrafted: 0, sentEdited: 0, dismissed: 0 };
+  for (const row of (data ?? []) as {
+    status: string;
+    edited: boolean;
+    approved_by: string | null;
+    dismissed_by: string | null;
+  }[]) {
+    if (row.status === "sent" && row.approved_by) {
+      if (row.edited) stats.sentEdited += 1;
+      else stats.sentAsDrafted += 1;
+    } else if (row.status === "dismissed" && row.dismissed_by) {
+      stats.dismissed += 1;
+    } else {
+      continue;
+    }
+    stats.decided += 1;
+  }
+  return stats;
+}
+
 export async function getAgentQueue(): Promise<AgentQueue> {
   if (!adminConfigured()) {
     return notReady("The agent queue needs SUPABASE_SERVICE_ROLE_KEY set on the server.");
@@ -89,7 +138,7 @@ export async function getAgentQueue(): Promise<AgentQueue> {
   // Ticked-off tasks stay on the list for a day, so a mis-click can be undone.
   const doneSince = new Date(Date.now() - 24 * HOUR_MS).toISOString();
 
-  const [tasksResult, draftsResult, checkResult, pageViews] = await Promise.all([
+  const [tasksResult, draftsResult, checkResult, pageViews, approvals, runs] = await Promise.all([
     admin
       .from("prep_tasks")
       .select("id, title, notes, priority, status, sessions(date, start_time, locations(name))")
@@ -111,6 +160,8 @@ export async function getAgentQueue(): Promise<AgentQueue> {
       .limit(1)
       .maybeSingle(),
     getPageViews(admin),
+    getApprovalStats(admin),
+    getRecentRuns(admin),
   ]);
 
   const failed = tasksResult.error ?? draftsResult.error ?? checkResult.error;
@@ -160,5 +211,5 @@ export async function getAgentQueue(): Promise<AgentQueue> {
     };
   }
 
-  return { ready: true, notice: null, tasks, drafts, lastCheck, pageViews };
+  return { ready: true, notice: null, tasks, drafts, lastCheck, pageViews, approvals, runs };
 }

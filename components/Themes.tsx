@@ -10,7 +10,7 @@ export function Themes() {
         <Reveal className="max-w-3xl">
           <p className="eyebrow text-stone">Themed sessions</p>
           <h2 className="mt-6 font-display text-section font-extralight text-ink">
-            Same fire,
+            Same fire,{" "}
             <span className="block text-stone">five different rooms.</span>
           </h2>
           <p className="mt-8 max-w-xl text-base leading-relaxed text-stone">
