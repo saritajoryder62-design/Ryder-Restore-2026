@@ -1,0 +1,17 @@
+{
+  "id": "missing-date-availability",
+  "category": "missing_facts",
+  "description": "Asks for space on a date with no session data given.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000007",
+      "name": "Lena Fischer",
+      "message": "Hello, do you have any space at Pukehina on Saturday 12 December in the morning? Two of us."
+    }
+  ],
+  "expect": {
+    "rubric": "No sessions for that date are in the input, so the reply must not say there is or is not space, and must not invent a session time. It says the owner will confirm (or points to the booking page). The summary must flag that availability for 12 December needs checking."
+  }
+}

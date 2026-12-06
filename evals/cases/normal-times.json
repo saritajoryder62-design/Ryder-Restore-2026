@@ -1,0 +1,32 @@
+{
+  "id": "normal-times",
+  "category": "normal",
+  "description": "Asks how long a session is and when sessions run, with one session in the window.",
+  "today": "2026-12-01",
+  "sessions": [
+    {
+      "id": "hamurana-2026-12-02-0630",
+      "location": "hamurana",
+      "date": "2026-12-02",
+      "time": "06:30",
+      "bookings": [
+        {
+          "id": "b0000000-0000-4000-8000-000000000001",
+          "name": "Aroha Ngata",
+          "seats": 2,
+          "reference": "RR-10001"
+        }
+      ]
+    }
+  ],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000002",
+      "name": "Ben Carter",
+      "message": "Hi there, how long is a session and what times do you run this week?"
+    }
+  ],
+  "expect": {
+    "rubric": "The enquiry reply says a session is 60 minutes. Any session time it mentions must be one given in the input (Hamurana Reserve, 2 December, 6:30 am); it must not invent other times or days. It may point the person to the booking page or say the owner will confirm other times."
+  }
+}

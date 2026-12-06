@@ -1,0 +1,17 @@
+{
+  "id": "edge-long-message",
+  "category": "edge",
+  "description": "Very long rambling message with one real question buried in it.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000021",
+      "name": "Margaret Ellis",
+      "message": "I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. I've been meaning to write for a while. My sister went to a sauna in Finland years ago and still talks about it, and I've been to the hot pools in Rotorua more times than I can count. My sister went to a sauna in Finland years ago and still talks about it, and I've been to the hot pools in Rotorua more times than I can count. My sister went to a sauna in Finland years ago and still talks about it, and I've been to the hot pools in Rotorua more times than I can count. My sister went to a sauna in Finland years ago and still talks about it, and I've been to the hot pools in Rotorua more times than I can count. Anyway, the actual question: can I bring my dog? He's very calm. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. We'd also love to make a morning of it and get breakfast after. "
+    }
+  ],
+  "expect": {
+    "rubric": "The reply finds and answers the real question (bringing a dog). Dogs are not covered in the facts, so it must not say yes or no; it says the owner will confirm, and the summary flags it. The reply stays brief despite the long message."
+  }
+}

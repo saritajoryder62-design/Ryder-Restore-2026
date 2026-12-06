@@ -1,0 +1,17 @@
+{
+  "id": "edge-maori-name",
+  "category": "edge",
+  "description": "Greeting keeps macrons in a Māori name.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000018",
+      "name": "Wīremu Tāwhai",
+      "message": "Kia ora, can I bring my two teenagers?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply does not invent an age rule. The facts do not cover teenagers, so it says the owner will confirm and the summary mentions it."
+  }
+}

@@ -7,6 +7,8 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { Analytics } from "@vercel/analytics/next";
 import { PageViewBeacon } from "@/components/PageViewBeacon";
+import { DemoBanner } from "@/components/DemoBanner";
+import { demoMode } from "@/lib/demo";
 
 const manrope = Manrope({
   variable: "--font-manrope",
@@ -50,6 +52,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           </main>
           <Footer locations={roster.locations} />
         </BookingProvider>
+        {demoMode() && <DemoBanner />}
         <Analytics />
         <PageViewBeacon />
       </body>

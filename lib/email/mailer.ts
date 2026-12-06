@@ -1,5 +1,6 @@
 import "server-only";
 import nodemailer, { type Transporter } from "nodemailer";
+import { demoRecipient } from "@/lib/demo";
 
 /**
  * Outbound mail.
@@ -115,8 +116,12 @@ async function sendOverResend(mail: Mail): Promise<SendResult> {
   }
 }
 
-export async function sendMail(mail: Mail): Promise<SendResult> {
-  if (!mail.to) return { ok: false, error: "No recipient" };
+export async function sendMail(original: Mail): Promise<SendResult> {
+  if (!original.to) return { ok: false, error: "No recipient" };
+
+  // Demo deployment: every mail goes to the owner instead (lib/demo.ts).
+  const mail = demoRecipient(original);
+  if (!mail) return { ok: false, error: "Demo mode needs OWNER_EMAIL set: nothing was sent." };
 
   if (smtpConfigured()) return sendOverSmtp(mail);
   if (process.env.RESEND_API_KEY) return sendOverResend(mail);

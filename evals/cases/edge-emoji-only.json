@@ -1,0 +1,17 @@
+{
+  "id": "edge-emoji-only",
+  "category": "edge",
+  "description": "Message is only emoji.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000023",
+      "name": "Zoe Tan",
+      "message": "🔥🧖‍♀️❓🙏"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply is short and friendly, does not invent what the person wants, and either asks what they would like to know or gives a brief pointer to booking and what to bring. The summary notes the message was only emoji."
+  }
+}
