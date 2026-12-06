@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useTransition,
   type ReactNode,
@@ -99,6 +100,17 @@ export function BookingProvider({
   const refresh = useCallback(() => {
     startTransition(() => router.refresh());
   }, [router]);
+
+  // Guests can move or cancel while the dashboard sits open in another tab.
+  // Coming back to the tab reloads the roster, so the admin never acts on a
+  // booking that has already changed ("That booking is no longer active").
+  useEffect(() => {
+    function onVisible() {
+      if (document.visibilityState === "visible") refresh();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
 
   const sessionMap = useMemo(
     () => new Map<string, Session>(sessions.map((session) => [session.id, session])),

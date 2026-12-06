@@ -1,6 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import {
+  getBookingEvent,
+  listBookingEvents,
+  logBookingEvent,
+  resolveRefund,
+  type BookingEvent,
+} from "@/lib/booking-events";
 import { createClient } from "@/lib/supabase/server";
 import {
   BOOKING_CUTOFF_MINUTES,
@@ -346,7 +354,12 @@ export async function cancelBooking(
     }
   }
 
-  await sendBookingCancelled(booking, { refunded });
+  // Emails go out after the guest sees the result, so a slow mail server
+  // never leaves the button stuck on "Cancelling…".
+  after(async () => {
+    await logBookingEvent({ reference: booking.reference, kind: "cancelled", actor: "guest", fromSessionId: booking.sessionId, refunded });
+    await sendBookingCancelled(booking, { refunded });
+  });
   refreshRoster();
 
   return { ok: true, data: booking };
@@ -406,7 +419,11 @@ export async function rescheduleBooking(
   if (!row) return { ok: false, error: "We could not move that booking. Try again in a moment." };
 
   const booking = toBooking(row);
-  await sendBookingRescheduled(booking, previous.data.sessionId);
+  // Sent after the response, as for cancellations.
+  after(async () => {
+    await logBookingEvent({ reference: booking.reference, kind: "moved", actor: "guest", fromSessionId: previous.data.sessionId, toSessionId: booking.sessionId });
+    await sendBookingRescheduled(booking, previous.data.sessionId);
+  });
   refreshRoster();
 
   return { ok: true, data: booking };
@@ -484,7 +501,10 @@ export async function cancelBookingAsAdmin(
     }
   }
 
-  if (options.notify) await sendBookingCancelled(toBooking(row), { refunded, byUs: true });
+  after(async () => {
+    await logBookingEvent({ reference: row.reference, kind: "cancelled", actor: "admin", fromSessionId: row.session_id, refunded });
+    if (options.notify) await sendBookingCancelled(toBooking(row), { refunded, byUs: true });
+  });
   refreshRoster();
   return { ok: true, data: null };
 }
@@ -517,10 +537,49 @@ export async function moveBookingAsAdmin(
   const moved = firstRow(data);
   if (!moved) return { ok: false, error: "We could not move that booking. Try again in a moment." };
 
-  if (options.notify) {
-    await sendBookingRescheduled(toBooking(moved), row.session_id, { byUs: true });
-  }
+  after(async () => {
+    await logBookingEvent({ reference: row.reference, kind: "moved", actor: "admin", fromSessionId: row.session_id, toSessionId: moved.session_id });
+    if (options.notify) await sendBookingRescheduled(toBooking(moved), row.session_id, { byUs: true });
+  });
   refreshRoster();
+  return { ok: true, data: null };
+}
+
+/** The dashboard's "Booking changes" panel. Null until booking_events.sql is run. */
+export async function listBookingChanges(): Promise<ActionResult<BookingEvent[] | null>> {
+  if (!(await requireAdmin())) return { ok: false, error: "Sign in to see booking changes." };
+  return { ok: true, data: await listBookingEvents() };
+}
+
+/** Refund a guest who cancelled, from the changes panel. */
+export async function refundBookingChange(eventId: string): Promise<ActionResult<null>> {
+  if (!(await requireAdmin())) return { ok: false, error: "Sign in to refund bookings." };
+  if (!stripeConfigured()) return { ok: false, error: "Stripe is not set up on the server." };
+
+  const event = await getBookingEvent(eventId);
+  if (!event || !event.refund_pending) return { ok: false, error: "That refund has already been decided." };
+
+  try {
+    const refunded = await refundBookingPayment(event.reference);
+    if (!refunded) return { ok: false, error: "No card payment was found for that booking." };
+  } catch (cause) {
+    console.error("stripe refund failed for", event.reference, cause);
+    return { ok: false, error: "Stripe refused that refund. Check the Stripe dashboard." };
+  }
+
+  await resolveRefund(eventId, "refunded");
+  refreshRoster();
+  return { ok: true, data: null };
+}
+
+/** Keep the payment (a late cancellation), and clear it from the to-decide list. */
+export async function keepBookingPayment(eventId: string): Promise<ActionResult<null>> {
+  if (!(await requireAdmin())) return { ok: false, error: "Sign in to change bookings." };
+  try {
+    await resolveRefund(eventId, "kept");
+  } catch {
+    return { ok: false, error: "Could not save that. Try again in a moment." };
+  }
   return { ok: true, data: null };
 }
 

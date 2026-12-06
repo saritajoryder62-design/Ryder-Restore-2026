@@ -25,6 +25,7 @@ import {
 import type { AgentQueue, PageViewStats } from "@/lib/agent/schemas";
 import { AgentQueuePanel } from "@/components/AgentQueuePanel";
 import { ContentStudio } from "@/components/ContentStudio";
+import { BookingChangesPanel } from "@/components/BookingChangesPanel";
 import { useBookings } from "@/components/BookingProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SeatBadge } from "@/components/SeatBadge";
@@ -234,6 +235,8 @@ export function AdminDashboard({
       <SiteVisits stats={agentQueue.pageViews} />
 
       <AgentQueuePanel initial={agentQueue} />
+
+      <BookingChangesPanel />
 
       <ContentStudio />
 
