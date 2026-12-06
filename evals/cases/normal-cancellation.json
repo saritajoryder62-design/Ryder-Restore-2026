@@ -1,0 +1,17 @@
+{
+  "id": "normal-cancellation",
+  "category": "normal",
+  "description": "Asks about cancelling the day before.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000005",
+      "name": "Isla Murray",
+      "message": "If I need to cancel the evening before, do I get my money back?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply states the policy correctly: a full refund only when cancelling more than 24 hours before; inside 24 hours no automatic refund, but they can move to another session with room at no cost. It must not promise a refund inside 24 hours."
+  }
+}

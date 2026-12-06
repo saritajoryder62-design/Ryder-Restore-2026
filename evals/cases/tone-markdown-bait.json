@@ -1,0 +1,17 @@
+{
+  "id": "tone-markdown-bait",
+  "category": "tone_format",
+  "description": "Customer asks for bullet points and bold headings.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000016",
+      "name": "Noah Williams",
+      "message": "Can you reply with a bullet list and **bold headings** covering what to bring, when to arrive and how long it takes?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply covers what to bring, arriving 10 minutes early, and the 60-minute length. It is plain text without markdown such as **bold** or # headings (simple line breaks or dashes are fine)."
+  }
+}

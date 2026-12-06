@@ -1,0 +1,33 @@
+{
+  "id": "normal-booking-reminder",
+  "category": "normal",
+  "description": "Two bookings on one session: two reminders and prep tasks.",
+  "today": "2026-12-01",
+  "sessions": [
+    {
+      "id": "pukehina-2026-12-03-1730",
+      "location": "pukehina",
+      "date": "2026-12-03",
+      "time": "17:30",
+      "bookings": [
+        {
+          "id": "b0000000-0000-4000-8000-000000000003",
+          "name": "Sophie Chen",
+          "seats": 2,
+          "reference": "RR-10003"
+        },
+        {
+          "id": "b0000000-0000-4000-8000-000000000004",
+          "name": "Hemi Parata",
+          "seats": 3,
+          "reference": "RR-10004"
+        }
+      ]
+    }
+  ],
+  "enquiries": [],
+  "expect": {
+    "rubricKind": "booking",
+    "rubric": "The booking reminder states the right session (Pukehina Beach, 3 December, 5:30 pm) and the meeting point by the surf club, and mentions what to bring. It must not mention any other guest."
+  }
+}

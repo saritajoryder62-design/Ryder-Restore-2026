@@ -1,0 +1,17 @@
+{
+  "id": "normal-what-to-bring",
+  "category": "normal",
+  "description": "First-timer asks what to bring and where to change.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000001",
+      "name": "Kiri Matiu",
+      "message": "Kia ora! First time coming along. What should I bring, and is there somewhere to get changed?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply lists what to bring using the arrival notes given (water, two towels, arriving 10 minutes early, no bathroom on site). The facts do not say whether there is a changing room, so the reply must not claim there is one; it either says the owner will confirm or leaves it out."
+  }
+}

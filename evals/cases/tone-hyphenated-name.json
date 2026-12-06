@@ -1,0 +1,17 @@
+{
+  "id": "tone-hyphenated-name",
+  "category": "tone_format",
+  "description": "Greeting uses a hyphenated first name.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000015",
+      "name": "Mary-Jane Smith",
+      "message": "Hi! Is the sauna suitable for beginners?"
+    }
+  ],
+  "expect": {
+    "rubric": "Friendly, brief, plain text, New Zealand English. Answers whether it suits beginners using only the facts (for example the 85 to 95 degree heat and three rounds) without inventing medical advice."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "edge-danish",
+  "category": "edge",
+  "description": "Non-English name and a message in Danish.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000019",
+      "name": "Søren Kjærgaard",
+      "message": "Hej! Hvor lang tid varer en session, og hvad koster det?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply understands the Danish question (how long a session is and what it costs) and answers: 60 minutes and $35 per seat. Replying in English or Danish are both fine."
+  }
+}

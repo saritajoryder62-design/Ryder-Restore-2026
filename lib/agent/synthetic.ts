@@ -379,6 +379,33 @@ async function checkStuckPayments(admin: Admin): Promise<HealthCheckItem> {
 // Check: an enquiry can be saved //
 async function checkEnquiry(admin: Admin): Promise<HealthCheckItem> {
   const name = "Enquiry pipeline";
+
+  // Only one test enquiry in flight at a time. Without this, every run added a
+  // new one and the triage drafted another reply, so identical test drafts
+  // piled up in the queue until someone dismissed them.
+  const [waiting, pendingDraft] = await Promise.all([
+    admin
+      .from("enquiries")
+      .select("id", { count: "exact", head: true })
+      .eq("is_synthetic", true)
+      .eq("status", "unprocessed"),
+    admin
+      .from("email_drafts")
+      .select("id, enquiries!inner(is_synthetic)", { count: "exact", head: true })
+      .eq("status", "pending")
+      .eq("enquiries.is_synthetic", true),
+  ]);
+  if (waiting.error || pendingDraft.error) {
+    return item(name, "fail", `Could not read the enquiry queue: ${(waiting.error ?? pendingDraft.error)?.message}`);
+  }
+  if ((waiting.count ?? 0) > 0 || (pendingDraft.count ?? 0) > 0) {
+    return item(
+      name,
+      "pass",
+      "A synthetic enquiry or its draft is still waiting, so no new one was added. Send or dismiss it to test again.",
+    );
+  }
+
   const saved = await createEnquiry(admin, SYNTHETIC_ENQUIRY);
   return saved.ok
     ? item(name, "pass", "Saved a synthetic enquiry for triage.")

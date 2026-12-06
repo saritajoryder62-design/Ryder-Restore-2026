@@ -102,6 +102,13 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
   const [drafts, setDrafts] = useState<EmailDraft[]>(initial.drafts);
   const [lastCheck, setLastCheck] = useState<HealthCheck | null>(initial.lastCheck);
   const [runs, setRuns] = useState<AgentRun[] | null>(initial.runs);
+
+  // The health check only tests the site and database. If the newest triage run
+  // failed (for example the API key ran out of credit), the badge must not say
+  // "Healthy", so it drops to amber and names the AI as the problem.
+  const latestRun = runs?.[0];
+  const aiFailing = latestRun?.outcome === "failed";
+  const badgeStatus = lastCheck && aiFailing && lastCheck.status === "ok" ? "degraded" : lastCheck?.status;
   const [approvals, setApprovals] = useState<ApprovalStats | null>(initial.approvals);
   const [running, setRunning] = useState(false);
   const [showChecks, setShowChecks] = useState(false);
@@ -240,13 +247,14 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
             <button
               type="button"
               className={styles.badge}
-              data-status={lastCheck.status}
+              data-status={badgeStatus}
+              title={aiFailing ? latestRun?.error ?? "The last AI run failed." : undefined}
               aria-expanded={showChecks}
               aria-controls="agent-health-checks"
               onClick={() => setShowChecks((open) => !open)}
             >
               <span className={styles.dot} aria-hidden />
-              {HEALTH_LABEL[lastCheck.status]}
+              {aiFailing && lastCheck.status === "ok" ? "Site OK · AI failing" : HEALTH_LABEL[lastCheck.status]}
               <span className={styles.badgeTime}>{checkedAt(lastCheck.createdAt)}</span>
             </button>
           ) : (
@@ -323,11 +331,25 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
           {drafts.length === 0 ? (
             <p className={styles.empty}>No drafts waiting. Nothing is sent without your approval.</p>
           ) : (
+            <div className={styles.draftGroups}>
+              {groupByDay(drafts).map((group, groupIndex) => (
+              <details key={group.day} className={styles.draftGroup} open={groupIndex === 0}>
+                <summary className={styles.groupSummary}>
+                  <span>{group.label}</span>
+                  <span className={styles.count}>
+                    {group.drafts.length} draft{group.drafts.length === 1 ? "" : "s"}
+                  </span>
+                </summary>
             <ul className={styles.drafts}>
-              {drafts.map((draft) => {
+              {group.drafts.map((draft) => {
                 const working = busy.has(draft.id);
                 return (
                   <li key={draft.id} className={styles.draft}>
+                    <details>
+                    <summary className={styles.draftSummary}>
+                      <span className={styles.draftName}>{draft.customerName}</span>
+                      <span className={styles.draftSubject}>{draft.subject}</span>
+                    </summary>
                     <div className={styles.draftHead}>
                       <div className={styles.draftWho}>
                         <p className={styles.draftName}>{draft.customerName}</p>
@@ -390,10 +412,14 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
                         Dismiss
                       </button>
                     </div>
+                    </details>
                   </li>
                 );
               })}
             </ul>
+              </details>
+              ))}
+            </div>
           )}
         </div>
       </div>
@@ -490,4 +516,24 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
       </div>
     </section>
   );
+}
+
+// Drafts grouped by the NZ day they were written, newest day first //
+function groupByDay(drafts: EmailDraft[]) {
+  const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Auckland" });
+  const dayLabel = new Intl.DateTimeFormat("en-NZ", {
+    timeZone: "Pacific/Auckland",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  const groups = new Map<string, { day: string; label: string; drafts: EmailDraft[] }>();
+  for (const draft of drafts) {
+    const date = new Date(draft.createdAt);
+    const day = dayKey.format(date);
+    const group = groups.get(day) ?? { day, label: dayLabel.format(date), drafts: [] };
+    group.drafts.push(draft);
+    groups.set(day, group);
+  }
+  return [...groups.values()].sort((a, b) => b.day.localeCompare(a.day));
 }

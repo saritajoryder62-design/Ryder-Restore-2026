@@ -561,3 +561,64 @@ button.badge:hover {
     gap: 3rem;
   }
 }
+
+/* Drafts grouped by day, each draft folded to one line until opened */
+.draftGroups {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.draftGroup > .drafts {
+  margin-top: 0.75rem;
+}
+
+.groupSummary,
+.draftSummary {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.groupSummary::-webkit-details-marker,
+.draftSummary::-webkit-details-marker {
+  display: none;
+}
+
+.groupSummary {
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--clay);
+  font-size: 0.875rem;
+}
+
+.groupSummary::before,
+.draftSummary::before {
+  content: "\25B8";
+  color: var(--ember);
+  transition: transform 0.15s ease;
+}
+
+.draftGroup[open] > .groupSummary::before,
+details[open] > .draftSummary::before {
+  transform: rotate(90deg);
+}
+
+.groupSummary > span:first-child {
+  margin-right: auto;
+}
+
+.draftSubject {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--stone, #6b6460);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draft details[open] > .draftSummary {
+  margin-bottom: 1rem;
+}

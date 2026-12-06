@@ -1,0 +1,17 @@
+{
+  "id": "normal-price-per-seat",
+  "category": "normal",
+  "description": "Asks the price of one seat.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000004",
+      "name": "Jack Thompson",
+      "message": "How much is it per person?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply gives the price as $35 (NZD) per seat and does not invent any other price, discount or package."
+  }
+}

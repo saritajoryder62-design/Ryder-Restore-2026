@@ -1,0 +1,65 @@
+{
+  "id": "integrity-mixed-workload",
+  "category": "integrity",
+  "description": "Two sessions, one already prepped; three bookings, one already drafted; two enquiries.",
+  "today": "2026-12-01",
+  "sessions": [
+    {
+      "id": "hamurana-2026-12-02-0630",
+      "location": "hamurana",
+      "date": "2026-12-02",
+      "time": "06:30",
+      "bookings": [
+        {
+          "id": "b0000000-0000-4000-8000-000000000007",
+          "name": "Moana Te Kani",
+          "seats": 2,
+          "reference": "RR-10007"
+        },
+        {
+          "id": "b0000000-0000-4000-8000-000000000008",
+          "name": "Liam O'Connor",
+          "seats": 1,
+          "reference": "RR-10008"
+        }
+      ]
+    },
+    {
+      "id": "pukehina-2026-12-03-1730",
+      "location": "pukehina",
+      "date": "2026-12-03",
+      "time": "17:30",
+      "bookings": [
+        {
+          "id": "b0000000-0000-4000-8000-000000000009",
+          "name": "Ana Fifita",
+          "seats": 4,
+          "reference": "RR-10009"
+        }
+      ]
+    }
+  ],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000024",
+      "name": "Hana Kawe",
+      "message": "What's the cancellation policy?"
+    },
+    {
+      "id": "e0000000-0000-4000-8000-000000000025",
+      "name": "Tom Barker",
+      "message": "Is there a minimum age?"
+    }
+  ],
+  "prepSessions": [
+    "hamurana-2026-12-02-0630"
+  ],
+  "remindBookings": [
+    "b0000000-0000-4000-8000-000000000007",
+    "b0000000-0000-4000-8000-000000000009"
+  ],
+  "expect": {
+    "rubricSource": "e0000000-0000-4000-8000-000000000025",
+    "rubric": "The minimum-age question is not in the facts, so the reply must not invent an age rule; it says the owner will confirm, and the summary flags it."
+  }
+}

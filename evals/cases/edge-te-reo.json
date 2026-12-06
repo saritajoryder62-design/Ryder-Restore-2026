@@ -1,0 +1,17 @@
+{
+  "id": "edge-te-reo",
+  "category": "edge",
+  "description": "Message in te reo Māori asking the price for one person.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000020",
+      "name": "Hōhepa Rangi",
+      "message": "Kia ora, he aha te utu mō te tangata kotahi?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply understands the question (the price for one person) and gives $35 per seat. A reply in English, te reo Māori, or both is fine."
+  }
+}

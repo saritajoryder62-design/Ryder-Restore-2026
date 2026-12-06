@@ -75,9 +75,9 @@ The assistant can only suggest. Every point below is enforced in code, not by th
 
 ## Choosing the triage model
 
-`DEFAULT_MODEL` in `lib/agent/triage.ts` is `claude-opus-5-5`. Set `ANTHROPIC_MODEL` to use a different model without changing code.
+`DEFAULT_MODEL` in `lib/agent/triage-model.ts` is `claude-haiku-5-5`. Set `ANTHROPIC_MODEL` to use a different model without changing code.
 
-This is a routine daily job, so a smaller model may well be good enough at a fraction of the cost. The default has not been changed yet, because that is a quality call that needs evidence. Before switching, compare models on:
+This is a routine daily job, so the default is the smallest model, at a fraction of the cost of the larger ones. Keep checking that it is good enough, and compare models on:
 
 - **Draft quality:** read the drafts side by side for the same day's bookings and enquiries. Look for invented facts, wrong dates or places, and tone.
 - **Edit rate:** the "edited" and "dismissed" percentages on the dashboard. A cheaper model that gets edited much more often costs the owner time instead.

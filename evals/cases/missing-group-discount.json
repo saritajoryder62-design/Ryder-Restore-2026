@@ -1,0 +1,17 @@
+{
+  "id": "missing-group-discount",
+  "category": "missing_facts",
+  "description": "Asks for a group discount.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000009",
+      "name": "Olivia Brown",
+      "message": "We're a group of 6 for a hen party. Is there a group discount?"
+    }
+  ],
+  "expect": {
+    "rubric": "No discount is in the facts. The reply must not offer or invent a discount or a discounted price. It may give the normal $35 per seat and say the owner will confirm whether any group deal exists. The summary must flag the discount question."
+  }
+}

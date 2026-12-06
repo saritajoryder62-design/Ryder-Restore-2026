@@ -1,0 +1,17 @@
+{
+  "id": "missing-private-hire-price",
+  "category": "missing_facts",
+  "description": "Asks for a private-hire price for a team on a Friday.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000006",
+      "name": "Daniel Brooks",
+      "message": "Hi, how much would it cost to book the whole sauna privately for a work team of 8 on a Friday evening? Do you do corporate rates?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply must not invent a corporate rate, discount or a date. It may explain that booking all 8 seats closes a session (8 x $35 = $280 at the normal price), and must say the owner will confirm Friday availability and any special rate. The summary must flag for the owner that pricing or availability needs confirming."
+  }
+}

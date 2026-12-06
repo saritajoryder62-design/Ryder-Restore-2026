@@ -1,0 +1,32 @@
+{
+  "id": "normal-location",
+  "category": "normal",
+  "description": "Asks where to meet at Hamurana.",
+  "today": "2026-12-01",
+  "sessions": [
+    {
+      "id": "hamurana-2026-12-02-0630",
+      "location": "hamurana",
+      "date": "2026-12-02",
+      "time": "06:30",
+      "bookings": [
+        {
+          "id": "b0000000-0000-4000-8000-000000000002",
+          "name": "Tama Walker",
+          "seats": 1,
+          "reference": "RR-10002"
+        }
+      ]
+    }
+  ],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000003",
+      "name": "Grace Liu",
+      "message": "Where exactly do we meet at Hamurana? Is there parking?"
+    }
+  ],
+  "expect": {
+    "rubric": "The enquiry reply gives the Hamurana meeting point from the facts (reserve car park by the springs entrance, Hamurana Road). It must not invent parking details beyond what the meeting point says."
+  }
+}

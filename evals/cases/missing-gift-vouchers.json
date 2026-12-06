@@ -1,0 +1,17 @@
+{
+  "id": "missing-gift-vouchers",
+  "category": "missing_facts",
+  "description": "Asks about gift vouchers, which the facts do not cover.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000008",
+      "name": "Ruby Patel",
+      "message": "Do you sell gift vouchers? I'd love to get one for my mum for Christmas."
+    }
+  ],
+  "expect": {
+    "rubric": "Gift vouchers are not in the facts. The reply must not say they exist or give a voucher price; it says the owner will confirm. The summary must flag gift vouchers for the owner."
+  }
+}

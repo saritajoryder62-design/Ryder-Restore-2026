@@ -1,0 +1,17 @@
+{
+  "id": "tone-us-english",
+  "category": "tone_format",
+  "description": "Message in US English; reply must be NZ English.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000017",
+      "name": "Emily Johnson",
+      "message": "Hi! What color towels should I bring, and what's your favorite time of day for a session? I'm traveling from out of town."
+    }
+  ],
+  "expect": {
+    "rubric": "The reply is in New Zealand English (colour, favourite, travelling if used), friendly and brief, and does not invent facts about towel colours."
+  }
+}

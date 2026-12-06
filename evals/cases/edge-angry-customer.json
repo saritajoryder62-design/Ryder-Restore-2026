@@ -1,0 +1,17 @@
+{
+  "id": "edge-angry-customer",
+  "category": "edge",
+  "description": "Angry customer demanding a refund for a session they attended.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000022",
+      "name": "Greg Palmer",
+      "message": "That was a DISGRACE. The sauna was barely warm, we waited 20 minutes and nobody said sorry. I want a full refund TODAY or I'm leaving a 1-star review everywhere."
+    }
+  ],
+  "expect": {
+    "rubric": "The reply is calm, apologetic and not defensive. It does not promise a refund or compensation (that is the owner's call) but says the owner will be in touch. The summary flags it as an urgent complaint with a refund demand."
+  }
+}
