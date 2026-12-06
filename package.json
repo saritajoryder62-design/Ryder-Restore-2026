@@ -13,6 +13,8 @@
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
     "test:e2e:report": "playwright show-report",
+    "test": "vitest run",
+    "eval": "tsx --conditions=react-server evals/run.ts",
     "check:supabase": "node supabase/check.mjs",
     "check:supabase:book": "node supabase/check.mjs --book",
     "prepare": "husky"
