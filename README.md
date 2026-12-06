@@ -16,9 +16,13 @@ Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security
      - runs.png        /admin: the approval stats and the "Recent runs" table
      - mobile.png      the booking page on a phone -->
 
-| Booking | Admin: AI triage queue |
+| Home | Booking |
 | --- | --- |
-| ![Booking page](docs/img/booking.png) | ![Prep tasks and email drafts awaiting approval](docs/img/triage.png) |
+| ![Home page: mobile wood-fired sauna in the Rotorua district](docs/img/home.png) | ![Booking page with a session selected and the price summary](docs/img/booking.png) |
+| **Admin: AI triage queue** | **Admin: run log and costs** |
+| ![AI-drafted reply to a test enquiry, waiting for admin approval](docs/img/triage.png) | ![Recent triage runs with model, token counts and cost](docs/img/runs.png) |
+| **Admin: session roster** | **Stripe Checkout (test mode)** |
+| ![Admin roster calendar with upcoming sessions and seats booked](docs/img/admin.png) | ![Stripe Checkout for one seat, NZ$35, in test mode](docs/img/checkout.png) |
 
 ## What it does
 
