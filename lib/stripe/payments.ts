@@ -128,11 +128,38 @@ export async function confirmPaidSession(
   return { booking: toBooking(row), alreadyConfirmed };
 }
 
+/**
+ * Stamps confirmation_sent_at if nobody has yet. Only one caller can win: the
+ * update matches a row only while the column is still empty, so the webhook
+ * and the confirmed page can no longer both send.
+ * Returns null if the column does not exist yet (migration not run).
+ */
+async function claimConfirmationEmail(reference: string): Promise<boolean | null> {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from("bookings")
+    .update({ confirmation_sent_at: new Date().toISOString() })
+    .eq("reference", reference)
+    .is("confirmation_sent_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    console.warn("[mail] could not claim confirmation email (run confirmation_email.sql):", error.message);
+    return null;
+  }
+  return Boolean(data);
+}
+
 /** Confirm, and send the confirmation emails exactly once. */
 export async function confirmAndNotify(checkoutSessionId: string, known?: Stripe.Checkout.Session) {
   const result = await confirmPaidSession(checkoutSessionId, known);
   if (!result) return null;
-  if (!result.alreadyConfirmed) await sendBookingConfirmed(result.booking);
+
+  const claimed = await claimConfirmationEmail(result.booking.reference);
+  // Before the migration, fall back to the old time-window check.
+  const shouldSend = claimed ?? !result.alreadyConfirmed;
+  if (shouldSend) await sendBookingConfirmed(result.booking);
   return result.booking;
 }
 

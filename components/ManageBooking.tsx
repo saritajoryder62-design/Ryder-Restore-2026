@@ -95,8 +95,16 @@ export function ManageBooking() {
     if (!booking) return;
     setBusy(true);
     setError(null);
-    const result = await cancelBooking(booking.reference, booking.email);
-    setBusy(false);
+    // try/finally: if the request itself fails (network drop, server error),
+    // the button must still come back instead of saying "Cancelling…" forever.
+    let result: Awaited<ReturnType<typeof cancelBooking>>;
+    try {
+      result = await cancelBooking(booking.reference, booking.email);
+    } catch {
+      result = { ok: false, error: "That did not go through. Check your connection and try again." };
+    } finally {
+      setBusy(false);
+    }
     if (!result.ok) return setError(result.error);
     setOutcome({ kind: "cancelled", booking: result.data });
     setBooking(result.data);
@@ -108,8 +116,14 @@ export function ManageBooking() {
     if (!booking || !choice) return;
     setBusy(true);
     setError(null);
-    const result = await rescheduleBooking(booking.reference, booking.email, choice);
-    setBusy(false);
+    let result: Awaited<ReturnType<typeof rescheduleBooking>>;
+    try {
+      result = await rescheduleBooking(booking.reference, booking.email, choice);
+    } catch {
+      result = { ok: false, error: "That did not go through. Check your connection and try again." };
+    } finally {
+      setBusy(false);
+    }
     if (!result.ok) return setError(result.error);
     setOutcome({ kind: "moved", booking: result.data });
     setBooking(result.data);
@@ -138,7 +152,9 @@ export function ManageBooking() {
               <p className="mt-1.5 text-sm leading-relaxed text-stone">
                 We have emailed {outcome.booking.email} to confirm
                 {outcome.kind === "cancelled"
-                  ? ", and the seats are back on the bench."
+                  ? outcome.booking.status === "refunded"
+                    ? `. Your ${formatPrice(outcome.booking.seats * PRICE_PER_SEAT)} refund is on its way to your card and usually shows in 5 to 10 working days.`
+                    : ", and the seats are back on the bench."
                   : " the new time."}
               </p>
             </div>
