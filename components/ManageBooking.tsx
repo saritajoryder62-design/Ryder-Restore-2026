@@ -152,7 +152,9 @@ export function ManageBooking() {
               <p className="mt-1.5 text-sm leading-relaxed text-stone">
                 We have emailed {outcome.booking.email} to confirm
                 {outcome.kind === "cancelled"
-                  ? ", and the seats are back on the bench."
+                  ? outcome.booking.status === "refunded"
+                    ? `. Your ${formatPrice(outcome.booking.seats * PRICE_PER_SEAT)} refund is on its way to your card and usually shows in 5 to 10 working days.`
+                    : ", and the seats are back on the bench."
                   : " the new time."}
               </p>
             </div>

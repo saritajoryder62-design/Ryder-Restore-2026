@@ -362,7 +362,8 @@ export async function cancelBooking(
   });
   refreshRoster();
 
-  return { ok: true, data: booking };
+  // The row above was read before the refund; show the guest where it ended up.
+  return { ok: true, data: refunded ? { ...booking, status: "refunded" } : booking };
 }
 
 /** True when the session starts more than 24 hours from now. */
