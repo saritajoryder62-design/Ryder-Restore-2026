@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, Lock, LogOut, Plus, Unlock } from "lucide-react";
+import { CalendarPlus, ChevronDown, Lock, LogOut, Plus, Unlock } from "lucide-react";
 import {
   PRICE_PER_SEAT,
   SEATS_PER_SESSION,
+  SESSION_LENGTH_MINUTES,
   type Booking,
   type LocationId,
   type SaunaLocation,
@@ -49,6 +50,9 @@ const STATUS_ORDER: Record<Booking["status"], number> = {
   refunded: 3,
 };
 
+/** The usual evening sessions "Open a day" starts with: 4, 5, 6 and 7 pm. */
+const USUAL_SLOTS = ["16:00", "17:00", "18:00", "19:00"];
+
 /** For a server action that threw rather than returning an error. */
 const DID_NOT_SAVE = "That did not save. Try again in a moment.";
 
@@ -84,6 +88,7 @@ export function AdminDashboard({
     moveBookingAsAdmin,
     setSessionStatus,
     createSession,
+    openDay,
   } = useBookings();
 
   const bookingsBySession = useMemo(() => {
@@ -109,6 +114,10 @@ export function AdminDashboard({
   // falls back to its default: open when it has bookings on the day sheet.
   const [openState, setOpenState] = useState<Record<string, boolean>>({});
   const [showNew, setShowNew] = useState(false);
+  // The "Open a day" form: where it was opened from, and the date to start on.
+  const [dayForm, setDayForm] = useState<{ date: string; from: "toolbar" | "sheet" } | null>(
+    null,
+  );
   const daySheetRef = useRef<HTMLDivElement>(null);
 
   const isOpen = (session: Session, byDefault: boolean) => openState[session.id] ?? byDefault;
@@ -287,7 +296,22 @@ export function AdminDashboard({
             </select>
             <button
               type="button"
-              onClick={() => setShowNew((open) => !open)}
+              onClick={() => {
+                setShowNew(false);
+                setDayForm((form) => (form?.from === "toolbar" ? null : { date: "", from: "toolbar" }));
+              }}
+              aria-expanded={dayForm?.from === "toolbar"}
+              className="inline-flex items-center gap-2 rounded-full border border-ember-700 px-5 py-2.5 text-sm font-medium text-ember-700 transition-colors hover:bg-ember-700 hover:text-bone"
+            >
+              <CalendarPlus className="size-4" strokeWidth={1.75} aria-hidden />
+              Open a day
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDayForm(null);
+                setShowNew((open) => !open);
+              }}
               aria-expanded={showNew}
               className="inline-flex items-center gap-2 rounded-full bg-ember-700 px-5 py-2.5 text-sm font-medium text-bone transition-colors hover:bg-ember-600"
             >
@@ -304,6 +328,19 @@ export function AdminDashboard({
             </button>
           </div>
         </div>
+
+        {dayForm?.from === "toolbar" && (
+          <OpenDayForm
+            key={"toolbar"}
+            locations={locations}
+            initialLocation={locationFilter === "all" ? undefined : locationFilter}
+            initialDate={dayForm.date}
+            today={today}
+            existing={allSessions}
+            onOpen={openDay}
+            onDone={() => setDayForm(null)}
+          />
+        )}
 
         {showNew && (
           <NewSessionForm
@@ -382,10 +419,28 @@ export function AdminDashboard({
             </div>
 
             <div ref={daySheetRef} className="mt-12 scroll-mt-28">
-              <h2 className="font-display text-2xl font-light text-ink">
-                {formatDate(day, { long: true })}
-                {day === today && <span className="ml-3 text-base text-stone">Today</span>}
-              </h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-4">
+                <h2 className="font-display text-2xl font-light text-ink">
+                  {formatDate(day, { long: true })}
+                  {day === today && <span className="ml-3 text-base text-stone">Today</span>}
+                </h2>
+                {day >= today && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNew(false);
+                      setDayForm((form) =>
+                        form?.from === "sheet" && form.date === day ? null : { date: day, from: "sheet" },
+                      );
+                    }}
+                    aria-expanded={dayForm?.from === "sheet" && dayForm.date === day}
+                    className="inline-flex items-center gap-2 rounded-full border border-clay px-4 py-2 text-xs font-medium text-stone transition-colors hover:border-stone hover:text-ink"
+                  >
+                    <CalendarPlus className="size-3.5" strokeWidth={1.75} aria-hidden />
+                    {daySessions.length === 0 ? "Open this day" : "Add sessions to this day"}
+                  </button>
+                )}
+              </div>
               <p className="mt-2 text-xs text-stone" aria-live="polite">
                 {daySessions.length === 0
                   ? "No sessions on this day."
@@ -397,6 +452,19 @@ export function AdminDashboard({
                     ].join(" · ")}
                 {pending && " · saving…"}
               </p>
+
+              {dayForm?.from === "sheet" && dayForm.date === day && (
+                <OpenDayForm
+            key={day}
+            locations={locations}
+            initialLocation={locationFilter === "all" ? undefined : locationFilter}
+            initialDate={day}
+            today={today}
+            existing={allSessions}
+            onOpen={openDay}
+            onDone={() => setDayForm(null)}
+          />
+              )}
 
               <ul className="mt-4 border-t border-clay">
                 {daySessions.map((session) => {
@@ -1167,6 +1235,290 @@ function NewSessionForm({
           Done
         </button>
         <span className="text-xs text-stone">{existing.length} sessions currently scheduled</span>
+      </div>
+
+      {message && (
+        <p
+          role="status"
+          className={cn(
+            "mt-5 text-xs",
+            message.tone === "ok" ? "text-emerald-700" : "text-red-700",
+          )}
+        >
+          {message.text}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** "16:30" -> 990 */
+function toMinutes(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function OpenDayForm({
+  locations,
+  initialLocation,
+  initialDate,
+  today,
+  existing,
+  onOpen,
+  onDone,
+}: {
+  locations: SaunaLocation[];
+  initialLocation?: LocationId;
+  initialDate: string;
+  today: string;
+  /** Every session on the roster, to show which slots are already open. */
+  existing: Session[];
+  onOpen: (input: {
+    locationId: LocationId;
+    date: string;
+    starts: string[];
+  }) => Promise<ActionResult<{ added: string[]; skipped: string[] }>>;
+  onDone: () => void;
+}) {
+  const [locationId, setLocationId] = useState<LocationId>(
+    initialLocation ?? (locations[0]?.id as LocationId),
+  );
+  const [date, setDate] = useState(initialDate);
+  // Every time offered on the form: the usual four plus any extras added.
+  const [times, setTimes] = useState<string[]>(USUAL_SLOTS);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(USUAL_SLOTS));
+  const [extra, setExtra] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const formId = useId();
+
+  const onRoster = new Set(
+    existing.filter((s) => s.locationId === locationId && s.date === date).map((s) => s.start),
+  );
+  // Times on the roster that are not on the form yet, shown so the day reads in full.
+  const shown = [...new Set([...times, ...onRoster])].sort();
+  const chosen = times.filter((time) => picked.has(time) && !onRoster.has(time));
+
+  function togglePick(time: string) {
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(time)) next.delete(time);
+      else next.add(time);
+      return next;
+    });
+    setMessage(null);
+  }
+
+  function addExtra() {
+    if (!extra) {
+      setMessage({ tone: "error", text: "Pick a time for the extra session first." });
+      return;
+    }
+    if (onRoster.has(extra)) {
+      setMessage({ tone: "error", text: `${formatTime(extra)} is already on the roster that day.` });
+      return;
+    }
+    setTimes((current) => (current.includes(extra) ? current : [...current, extra].sort()));
+    setPicked((current) => new Set(current).add(extra));
+    setExtra("");
+    setMessage(null);
+  }
+
+  /** Sessions run an hour on one trailer, so two that overlap cannot both run. */
+  function findOverlap() {
+    const day = [...new Set([...chosen, ...onRoster])].sort();
+    for (let i = 1; i < day.length; i++) {
+      if (toMinutes(day[i]) - toMinutes(day[i - 1]) < SESSION_LENGTH_MINUTES) {
+        return `${formatTime(day[i - 1])} and ${formatTime(day[i])} overlap. Sessions run ${SESSION_LENGTH_MINUTES} minutes.`;
+      }
+    }
+    return null;
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!date) {
+      setMessage({ tone: "error", text: "Pick the day to open." });
+      return;
+    }
+    if (date < today) {
+      setMessage({ tone: "error", text: "That day has already gone." });
+      return;
+    }
+    if (chosen.length === 0) {
+      setMessage({ tone: "error", text: "Tick at least one time that is not already on the roster." });
+      return;
+    }
+    const overlap = findOverlap();
+    if (overlap) {
+      setMessage({ tone: "error", text: overlap });
+      return;
+    }
+
+    setBusy(true);
+    const result = await onOpen({ locationId, date, starts: chosen }).catch(() => null);
+    setBusy(false);
+    if (!result?.ok) {
+      setMessage({ tone: "error", text: result?.error ?? DID_NOT_SAVE });
+      return;
+    }
+
+    const name = locations.find((l) => l.id === locationId)?.name ?? locationId;
+    const { added, skipped } = result.data;
+    const parts = [
+      added.length > 0
+        ? `Opened ${name} · ${formatDate(date)}: ${added.map(formatTime).join(", ")}.`
+        : `Nothing new to open at ${name} on ${formatDate(date)}.`,
+    ];
+    if (skipped.length > 0) {
+      parts.push(`${skipped.map(formatTime).join(", ")} already on the roster.`);
+    }
+    setMessage({ tone: "ok", text: parts.join(" ") });
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-8 rounded-3xl border border-clay bg-linen/50 p-7 md:p-9"
+      aria-label="Open a whole day"
+    >
+      <p className="text-sm text-stone">
+        Starts with the usual 4, 5, 6 and 7 pm sessions. Untick any you do not want, or add extra
+        sessions through the day.
+      </p>
+
+      <div className="mt-6 grid gap-5 md:grid-cols-2">
+        <div>
+          <label
+            htmlFor={`${formId}-location`}
+            className="block text-xs tracking-[0.08em] text-stone uppercase"
+          >
+            Location
+          </label>
+          <select
+            id={`${formId}-location`}
+            value={locationId}
+            onChange={(event) => {
+              setLocationId(event.target.value as LocationId);
+              setMessage(null);
+            }}
+            className="mt-2.5 w-full rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
+          >
+            {locations.map((location) => (
+              <option key={location.id} value={location.id}>
+                {location.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor={`${formId}-date`}
+            className="block text-xs tracking-[0.08em] text-stone uppercase"
+          >
+            Day
+          </label>
+          <input
+            id={`${formId}-date`}
+            type="date"
+            min={today}
+            value={date}
+            onChange={(event) => {
+              setDate(event.target.value);
+              setMessage(null);
+            }}
+            className="mt-2.5 w-full rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
+          />
+        </div>
+      </div>
+
+      <fieldset className="mt-7">
+        <legend className="text-xs tracking-[0.08em] text-stone uppercase">Sessions</legend>
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          {shown.map((time) => {
+            const already = onRoster.has(time);
+            return (
+              <label
+                key={time}
+                className={cn(
+                  "inline-flex items-center gap-2.5 rounded-full border px-4 py-2 text-sm transition-colors",
+                  already
+                    ? "border-clay/60 text-stone"
+                    : picked.has(time)
+                      ? "border-ink bg-bone text-ink"
+                      : "border-clay text-stone hover:border-stone",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={already || picked.has(time)}
+                  disabled={already}
+                  onChange={() => togglePick(time)}
+                  className="size-4 accent-ember-700"
+                />
+                {formatTime(time)}
+                {already && <span className="text-xs">· on the roster</span>}
+              </label>
+            );
+          })}
+        </div>
+
+        <div className="mt-5 flex flex-wrap items-end gap-3">
+          <div>
+            <label
+              htmlFor={`${formId}-extra`}
+              className="block text-xs tracking-[0.08em] text-stone uppercase"
+            >
+              Extra session
+            </label>
+            <input
+              id={`${formId}-extra`}
+              type="time"
+              step={900}
+              value={extra}
+              onChange={(event) => setExtra(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter adds the time rather than submitting the whole day.
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addExtra();
+                }
+              }}
+              className="mt-2.5 rounded-xl border border-clay bg-bone px-4 py-3 text-sm text-ink transition-colors hover:border-stone"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={addExtra}
+            className="inline-flex items-center gap-2 rounded-full border border-clay px-5 py-3 text-sm text-stone transition-colors hover:border-stone hover:text-ink"
+          >
+            <Plus className="size-4" strokeWidth={1.75} aria-hidden />
+            Add time
+          </button>
+        </div>
+      </fieldset>
+
+      <div className="mt-7 flex flex-wrap items-center gap-4">
+        <button
+          type="submit"
+          disabled={busy}
+          className="rounded-full bg-ember-700 px-6 py-3 text-sm font-medium text-bone transition-colors hover:bg-ember-600 disabled:opacity-60"
+        >
+          {busy
+            ? "Opening…"
+            : `Open ${chosen.length} ${chosen.length === 1 ? "session" : "sessions"}`}
+        </button>
+        <button
+          type="button"
+          onClick={onDone}
+          className="text-sm text-stone underline decoration-clay underline-offset-8 transition-colors hover:text-ink"
+        >
+          Done
+        </button>
+        <span className="text-xs text-stone">
+          {SEATS_PER_SESSION} seats each, open for booking straight away
+        </span>
       </div>
 
       {message && (
