@@ -24,6 +24,7 @@ import {
 } from "@/lib/utils";
 import type { AgentQueue, PageViewStats } from "@/lib/agent/schemas";
 import { AgentQueuePanel } from "@/components/AgentQueuePanel";
+import { ContentStudio } from "@/components/ContentStudio";
 import { useBookings } from "@/components/BookingProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { SeatBadge } from "@/components/SeatBadge";
@@ -233,6 +234,8 @@ export function AdminDashboard({
       <SiteVisits stats={agentQueue.pageViews} />
 
       <AgentQueuePanel initial={agentQueue} />
+
+      <ContentStudio />
 
       <section className="mt-14">
         <div className="flex flex-wrap items-end justify-between gap-6">
