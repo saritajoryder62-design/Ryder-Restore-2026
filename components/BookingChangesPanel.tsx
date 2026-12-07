@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ArrowRight, RotateCcw, X } from "lucide-react";
-import { keepBookingPayment, listBookingChanges, refundBookingChange } from "@/app/actions";
 import type { BookingEvent } from "@/lib/booking-events";
+import { useAdminApi } from "@/components/AdminApi";
 import { useBookings } from "@/components/BookingProvider";
 import { cn, formatDate, formatPrice, formatTime } from "@/lib/utils";
 
@@ -11,6 +11,7 @@ import { cn, formatDate, formatPrice, formatTime } from "@/lib/utils";
 
 export function BookingChangesPanel() {
   const { sessionById, locationById, sessions } = useBookings();
+  const { listBookingChanges, keepBookingPayment, refundBookingChange } = useAdminApi();
   const [events, setEvents] = useState<BookingEvent[] | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function BookingChangesPanel() {
     if (!result.ok) return setError(result.error);
     setError(null);
     setEvents(result.data);
-  }, []);
+  }, [listBookingChanges]);
 
   // Reload whenever the roster refreshes (sessions change identity on refresh).
   useEffect(() => {

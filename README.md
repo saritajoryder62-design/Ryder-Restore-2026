@@ -4,6 +4,8 @@ A booking site for a mobile wood-fired sauna in Rotorua, New Zealand, with an AI
 
 **Live site:** [ryderrestore.vercel.app](https://ryderrestore.vercel.app/)
 
+**Admin dashboard demo:** [ryderrestore.vercel.app/demo](https://ryderrestore.vercel.app/demo). The owner's dashboard on sample data, no login needed. Every button works (run the AI triage, approve a draft, cancel or move a booking, open a day, draft social posts), but nothing is saved, emailed, charged or sent to the AI. Reload to start over.
+
 Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security), Stripe Checkout, the Anthropic SDK, Resend or SMTP for email, Playwright for end-to-end tests, and a Vercel cron job.
 
 ## Screenshots
