@@ -13,6 +13,7 @@ import {
 } from "@/lib/data";
 import type { BookingEvent } from "@/lib/booking-events";
 import type { AgentQueue, AgentRun, EmailDraft, PrepTask } from "@/lib/agent/schemas";
+import { MODEL_SEPARATOR, summariseSpend, totalCostNzd, type CallUsage } from "@/lib/agent/pricing";
 import { addDays, formatDate, formatTime, isoWeekday } from "@/lib/utils";
 
 export interface DemoPost {
@@ -322,19 +323,27 @@ function buildAgentQueue(sessions: Session[], bookings: Booking[], today: string
     },
   ];
 
-  const runs: AgentRun[] = [0, 24, 48, 72, 96].map((hoursAgo, index) => {
+  // A month of daily runs: the table shows the newest five, the spend line all of
+  // them. One run failed, and two were retried on the larger model.
+  const monthOfRuns: AgentRun[] = Array.from({ length: 30 }, (_, index) => {
+    const hoursAgo = index * 24;
     const failed = index === 3;
+    const escalated = index === 2 || index === 17;
     const input = 4100 + ((index * 731) % 1900);
     const output = failed ? 0 : 900 + ((index * 389) % 700);
+    const calls: CallUsage[] = [
+      { model: "claude-haiku-5-5", inputTokens: input, outputTokens: output, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    ];
+    if (escalated) calls.push({ ...calls[0], model: "claude-sonnet-5-5" });
     return {
       id: `demo-run-${index}`,
       source: index === 0 ? "manual" : "cron",
-      model: "claude-haiku-5-5",
+      model: calls.map((call) => call.model).join(MODEL_SEPARATOR),
       startedAt: iso(hoursAgo + 1),
       finishedAt: iso(hoursAgo + 1),
-      inputTokens: failed ? 0 : input,
-      outputTokens: output,
-      estCostNzd: failed ? null : Number(((input * 1 + output * 5) / 1_000_000 * 1.7).toFixed(4)),
+      inputTokens: failed ? 0 : input * calls.length,
+      outputTokens: output * calls.length,
+      estCostNzd: failed ? null : totalCostNzd(calls),
       tasksCreated: failed ? 0 : 2 + (index % 3),
       draftsCreated: failed ? 0 : 1 + (index % 2),
       outcome: failed ? "failed" : "ok",
@@ -371,7 +380,8 @@ function buildAgentQueue(sessions: Session[], bookings: Booking[], today: string
       ],
     },
     approvals: { decided: 24, sentAsDrafted: 15, sentEdited: 7, dismissed: 2 },
-    runs,
+    runs: monthOfRuns.slice(0, 5),
+    spend: summariseSpend(monthOfRuns),
   };
 }
 
@@ -466,7 +476,9 @@ export function demoTriageAdditions(now: Date): { task: PrepTask; draft: EmailDr
       finishedAt: now.toISOString(),
       inputTokens: 4380,
       outputTokens: 1120,
-      estCostNzd: 0.017,
+      estCostNzd: totalCostNzd([
+        { model: "claude-haiku-5-5", inputTokens: 4380, outputTokens: 1120, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      ]),
       tasksCreated: 1,
       draftsCreated: 1,
       outcome: "ok",

@@ -5,7 +5,7 @@ import { ARRIVAL_NOTES, BEGINNERS, CANCELLATION_POLICY, PARKING, PRICE_PER_SEAT,
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
 import { nzToday } from "@/lib/utils";
 import { TriageOutputSchema, type TriageOutput } from "@/lib/agent/schemas";
-import { callUsage, type CallUsage } from "@/lib/agent/pricing";
+import { MODEL_SEPARATOR, callUsage, type CallUsage } from "@/lib/agent/pricing";
 
 // The model step of the daily triage: prompt in, checked output back //
 // Kept apart from lib/agent/triage.ts so it has no database import at all. The
@@ -52,7 +52,7 @@ export function newUsage(): Usage {
  */
 export function modelsUsed(usage: Usage, fallback: string) {
   const models = [...new Set(usage.calls.map((call) => call.model))];
-  return models.length > 0 ? models.join(" > ") : fallback;
+  return models.length > 0 ? models.join(MODEL_SEPARATOR) : fallback;
 }
 
 /**

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { callUsage, estimateCostNzd, promptTokens, totalCostNzd } from "@/lib/agent/pricing";
+import {
+  callUsage,
+  estimateCostNzd,
+  promptTokens,
+  summariseSpend,
+  totalCostNzd,
+} from "@/lib/agent/pricing";
 
 // Cached prompt tokens are priced at the cache rates, not the full input rate. //
 
@@ -38,5 +44,22 @@ describe("callUsage", () => {
     const usage = callUsage("m", { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 90 });
     expect(usage).toEqual({ model: "m", inputTokens: 10, outputTokens: 5, cacheReadTokens: 90, cacheWriteTokens: 0 });
     expect(promptTokens(usage)).toBe(100);
+  });
+});
+
+describe("summariseSpend", () => {
+  it("adds up cost and counts unpriced and escalated runs", () => {
+    const stats = summariseSpend([
+      { model: "claude-haiku-5-5", inputTokens: 4000, estCostNzd: 0.0015 },
+      { model: "claude-haiku-5-5 > claude-sonnet-5-5", inputTokens: 8000, estCostNzd: 0.0301 },
+      { model: "some-new-model", inputTokens: 4000, estCostNzd: null },
+      // A failed run with no tokens is not unpriced: it cost nothing.
+      { model: "claude-haiku-5-5", inputTokens: 0, estCostNzd: null },
+    ]);
+    expect(stats).toEqual({ runs: 4, costNzd: 0.0316, unpricedRuns: 1, escalatedRuns: 1 });
+  });
+
+  it("returns zeros for no runs", () => {
+    expect(summariseSpend([])).toEqual({ runs: 0, costNzd: 0, unpricedRuns: 0, escalatedRuns: 0 });
   });
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SEATS_PER_SESSION } from "@/lib/data";
+import type { SpendStats } from "@/lib/agent/pricing";
 
 // Shared shapes for the agent pipeline: API inputs, AI output, queue rows //
 // No "server-only" here on purpose: the dashboard panel imports the types.
@@ -183,6 +184,8 @@ export interface AgentQueue {
   approvals: ApprovalStats | null;
   /** Newest first. Null until supabase/migrations/agent_audit.sql has been run. */
   runs: AgentRun[] | null;
+  /** Triage runs and cost over the last 30 days. Null like runs. */
+  spend: SpendStats | null;
 }
 
 export interface TriageSummary {

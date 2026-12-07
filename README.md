@@ -81,7 +81,7 @@ Keep checking that the default model is good enough, and compare models on:
 
 - **Draft quality:** read the drafts side by side for the same day's bookings and enquiries. Look for invented facts, wrong dates or places, and tone.
 - **Edit rate:** the "edited" and "dismissed" percentages on the dashboard. A cheaper model that gets edited much more often costs the owner time instead.
-- **Cost per run:** the "Est. cost" column in "Recent runs", from `agent_runs`.
+- **Cost per run:** the "Est. cost" column in "Recent runs", from `agent_runs`. Above the table, the total for the last 30 days and how many runs were retried on the larger model.
 
 A fair test is a week or two on each model, with the model recorded on every run. The prices behind the cost estimate are in `AGENT_PRICING` in [`lib/agent/pricing.ts`](lib/agent/pricing.ts) and must be updated by hand.
 

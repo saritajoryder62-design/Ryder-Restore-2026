@@ -65,6 +65,34 @@ export function totalCostNzd(calls: CallUsage[]) {
   return Math.round(total * 10_000) / 10_000;
 }
 
+/** Joins the models of an escalated run in agent_runs.model: "small > large". */
+export const MODEL_SEPARATOR = " > ";
+
+/** Triage spend over a period, for the dashboard. */
+export interface SpendStats {
+  runs: number;
+  /** Sum of the priced runs. */
+  costNzd: number;
+  /** Runs that used tokens but have no cost, because a model was unpriced. */
+  unpricedRuns: number;
+  /** Runs retried on the larger model after an unusable reply. */
+  escalatedRuns: number;
+}
+
+export function summariseSpend(
+  runs: { model: string; inputTokens: number; estCostNzd: number | null }[],
+): SpendStats {
+  const stats: SpendStats = { runs: 0, costNzd: 0, unpricedRuns: 0, escalatedRuns: 0 };
+  for (const run of runs) {
+    stats.runs += 1;
+    if (run.estCostNzd !== null) stats.costNzd += run.estCostNzd;
+    else if (run.inputTokens > 0) stats.unpricedRuns += 1;
+    if (run.model.includes(MODEL_SEPARATOR)) stats.escalatedRuns += 1;
+  }
+  stats.costNzd = Math.round(stats.costNzd * 10_000) / 10_000;
+  return stats;
+}
+
 /** Reads the token counts off an API response's usage block. */
 export function callUsage(
   model: string,

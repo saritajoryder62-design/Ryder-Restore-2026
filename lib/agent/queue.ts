@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
-import { getRecentRuns } from "@/lib/agent/runs";
+import { getRecentRuns, getSpendStats } from "@/lib/agent/runs";
 import {
   HealthCheckItemSchema,
   type AgentQueue,
@@ -30,6 +30,7 @@ function notReady(notice: string): AgentQueue {
     pageViews: null,
     approvals: null,
     runs: null,
+    spend: null,
   };
 }
 
@@ -138,7 +139,7 @@ export async function getAgentQueue(): Promise<AgentQueue> {
   // Ticked-off tasks stay on the list for a day, so a mis-click can be undone.
   const doneSince = new Date(Date.now() - 24 * HOUR_MS).toISOString();
 
-  const [tasksResult, draftsResult, checkResult, pageViews, approvals, runs] = await Promise.all([
+  const [tasksResult, draftsResult, checkResult, pageViews, approvals, runs, spend] = await Promise.all([
     admin
       .from("prep_tasks")
       .select("id, title, notes, priority, status, sessions(date, start_time, locations(name))")
@@ -162,6 +163,7 @@ export async function getAgentQueue(): Promise<AgentQueue> {
     getPageViews(admin),
     getApprovalStats(admin),
     getRecentRuns(admin),
+    getSpendStats(admin),
   ]);
 
   const failed = tasksResult.error ?? draftsResult.error ?? checkResult.error;
@@ -211,5 +213,5 @@ export async function getAgentQueue(): Promise<AgentQueue> {
     };
   }
 
-  return { ready: true, notice: null, tasks, drafts, lastCheck, pageViews, approvals, runs };
+  return { ready: true, notice: null, tasks, drafts, lastCheck, pageViews, approvals, runs, spend };
 }
