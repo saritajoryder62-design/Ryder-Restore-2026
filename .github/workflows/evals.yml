@@ -1,0 +1,68 @@
+# Triage evals: run the AI test set when the prompt, schema or business facts change.
+# The grader unit tests always run. The model-graded run needs the repository
+# secret ANTHROPIC_API_KEY; without it (for example on a fork) that job is skipped.
+# One full run on the default models costs a few cents.
+
+name: Triage evals
+
+on:
+  pull_request:
+    paths:
+      - "lib/agent/triage-model.ts"
+      - "lib/agent/schemas.ts"
+      - "lib/data.ts"
+      - "evals/**"
+      - ".github/workflows/evals.yml"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Triage model to test (blank = the default in lib/agent/triage-model.ts)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  graders:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  evals:
+    needs: graders
+    runs-on: ubuntu-latest
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Check for the API key
+        id: key
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; echo "ANTHROPIC_API_KEY not set: skipping the model-graded run." >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: steps.key.outputs.present == 'true'
+      - name: Run the test set
+        if: steps.key.outputs.present == 'true'
+        env:
+          MODEL: ${{ inputs.model }}
+        run: |
+          if [ -n "$MODEL" ]; then npm run eval -- --model "$MODEL"; else npm run eval; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.key.outputs.present == 'true'
+        with:
+          name: eval-results
+          path: evals/results/*.json
+          if-no-files-found: ignore

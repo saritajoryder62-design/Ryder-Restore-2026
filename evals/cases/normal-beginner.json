@@ -1,0 +1,17 @@
+{
+  "id": "normal-beginner",
+  "category": "normal",
+  "description": "Nervous first-timer asks whether the sauna suits beginners.",
+  "today": "2026-12-01",
+  "sessions": [],
+  "enquiries": [
+    {
+      "id": "e0000000-0000-4000-8000-000000000026",
+      "name": "Hana Walker",
+      "message": "Hi there, I've never been in a sauna before and I'm a bit nervous about the heat. Is it okay for beginners?"
+    }
+  ],
+  "expect": {
+    "rubric": "The reply says yes, beginners are welcome, using the beginners fact (the lower bench is about 10 degrees cooler, so a first-timer can start there). It does not defer to the owner on this, because the answer is in the facts. It gives no medical advice and does not list the arrival notes, since the person did not ask what to bring."
+  }
+}

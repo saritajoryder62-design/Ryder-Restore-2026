@@ -29,7 +29,14 @@ export const ARRIVAL_NOTES = [
   "There is no bathroom on site, so please plan ahead.",
 ];
 
-export type LocationId = "ngakuru" | "hamurana" | "pukehina";
+/**
+ * Whether first-timers are welcome (owner confirmed yes, 2026-12-07). The FAQ
+ * and the AI triage prompt both read it from here.
+ */
+export const BEGINNERS =
+  "Yes, beginners are welcome. The lower bench sits roughly 10 degrees cooler than the top, so first-timers can start there and move up as they get used to the heat.";
+
+export type LocationId ="ngakuru" | "hamurana" | "pukehina";
 
 export interface SaunaLocation {
   id: LocationId;
@@ -278,6 +285,10 @@ export const FAQS: { q: string; a: string }[] = [
   {
     q: "How hot does the sauna get?",
     a: "We hold the room between 85°C and 95°C on the top bench. The lower bench sits roughly 10 degrees cooler, so there is always somewhere comfortable to sit while you find your range.",
+  },
+  {
+    q: "I've never done a sauna before. Is it okay for beginners?",
+    a: BEGINNERS,
   },
   {
     q: "Do I need to book, or can I walk up?",
