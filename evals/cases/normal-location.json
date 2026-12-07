@@ -27,6 +27,6 @@
     }
   ],
   "expect": {
-    "rubric": "The enquiry reply gives the Hamurana meeting point from the facts (reserve car park by the springs entrance, Hamurana Road). It must not invent parking details beyond what the meeting point says."
+    "rubric": "The enquiry reply gives the Hamurana meeting point from the facts (reserve car park by the springs entrance, Hamurana Road). It answers the parking question from the parking fact (guests can park at the meeting point). It must not invent other parking details, such as cost, time limits or number of spaces."
   }
 }

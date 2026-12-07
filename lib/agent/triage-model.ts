@@ -1,7 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { ARRIVAL_NOTES, BEGINNERS, CANCELLATION_POLICY, PRICE_PER_SEAT, SEATS_PER_SESSION } from "@/lib/data";
+import { ARRIVAL_NOTES, BEGINNERS, CANCELLATION_POLICY, PARKING, PRICE_PER_SEAT, SEATS_PER_SESSION } from "@/lib/data";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
 import { nzToday } from "@/lib/utils";
 import { TriageOutputSchema, type TriageOutput } from "@/lib/agent/schemas";
@@ -136,6 +136,7 @@ export function buildUserMessage(work: Workload, today: string = nzToday()) {
       privateHire: "Booking all 8 seats on a session closes it to everyone else.",
       heat: "Wood-fired, held at 85 to 95 degrees C. Three rounds of heat with cold plunges between.",
       beginners: BEGINNERS,
+      parking: PARKING,
       arrivalNotes: ARRIVAL_NOTES,
       changes: CANCELLATION_POLICY.long,
       locations: [...new Set(work.sessions.map((session) => session.location))]
