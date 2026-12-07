@@ -12,6 +12,7 @@ import type {
   TriageSummary,
 } from "@/lib/agent/schemas";
 import type { SpendStats } from "@/lib/agent/pricing";
+import { GUARD_PREFIX } from "@/lib/agent/draft-guard";
 import { useAdminApi, type AdminApi } from "@/components/AdminApi";
 import styles from "./AgentQueuePanel.module.css";
 
@@ -359,12 +360,14 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
             <ul className={styles.drafts}>
               {group.drafts.map((draft) => {
                 const working = busy.has(draft.id);
+                const held = draft.summary?.startsWith(GUARD_PREFIX) ?? false;
                 return (
                   <li key={draft.id} className={styles.draft}>
                     <details>
                     <summary className={styles.draftSummary}>
                       <span className={styles.draftName}>{draft.customerName}</span>
                       <span className={styles.draftSubject}>{draft.subject}</span>
+                      {held && <span className={styles.heldTag}>Check</span>}
                     </summary>
                     <div className={styles.draftHead}>
                       <div className={styles.draftWho}>
@@ -376,7 +379,11 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
                       </span>
                     </div>
 
-                    {draft.summary && <p className={styles.summary}>{draft.summary}</p>}
+                    {draft.summary && (
+                      <p className={styles.summary} data-held={held}>
+                        {draft.summary}
+                      </p>
+                    )}
 
                     <label className={styles.fieldLabel} htmlFor={`subject-${draft.id}`}>
                       Subject

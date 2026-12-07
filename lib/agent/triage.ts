@@ -10,6 +10,7 @@ import {
   type TriageSummary,
 } from "@/lib/agent/schemas";
 import { recordRun } from "@/lib/agent/runs";
+import { guardDraft, guardedSummary } from "@/lib/agent/draft-guard";
 import { HOUR_MS, nzStartsAt } from "@/lib/agent/time";
 import {
   callModel,
@@ -174,6 +175,12 @@ export async function save(admin: Admin, work: Workload, output: TriageOutput) {
 
     const subject = draft.subject.trim().slice(0, 200);
     const body = draft.body.trim().slice(0, 10000);
+    // Saved either way, since the owner approves every email; a failed check
+    // puts the reasons at the front of the summary and the dashboard marks it.
+    const problems = guardDraft(work, draft);
+    if (problems.length > 0) {
+      console.warn(`[agent] draft for ${draft.kind} ${draft.sourceId} held for a check:`, problems.join("; "));
+    }
     const { error } = await admin.from("email_drafts").insert({
       customer_name: booking?.name ?? enquiry?.customer_name,
       customer_email: booking?.email ?? enquiry?.customer_email,
@@ -182,7 +189,7 @@ export async function save(admin: Admin, work: Workload, output: TriageOutput) {
       draft_body: body,
       ai_subject: subject,
       ai_body: body,
-      ai_summary: draft.summary.trim().slice(0, 1000),
+      ai_summary: guardedSummary(draft.summary, problems).slice(0, 1000),
       booking_id: booking?.id ?? null,
       enquiry_id: enquiry?.id ?? null,
       is_synthetic: enquiry?.is_synthetic ?? false,

@@ -13,6 +13,7 @@ import {
 } from "@/lib/data";
 import type { BookingEvent } from "@/lib/booking-events";
 import type { AgentQueue, AgentRun, EmailDraft, PrepTask } from "@/lib/agent/schemas";
+import { guardedSummary, promiseProblems } from "@/lib/agent/draft-guard";
 import { MODEL_SEPARATOR, summariseSpend, totalCostNzd, type CallUsage } from "@/lib/agent/pricing";
 import { addDays, formatDate, formatTime, isoWeekday } from "@/lib/utils";
 
@@ -302,8 +303,18 @@ function buildAgentQueue(sessions: Session[], bookings: Booking[], today: string
       customerName: "Olivia Brown",
       customerEmail: "olivia.brown@example.com",
       subject: "Re: Group booking for a hen party",
-      body: `Kia ora Olivia,\n\nThanks for thinking of us for the hen party. Seats are $${PRICE_PER_SEAT} each and a session holds eight, so six of you fit in one session. Booking all eight seats closes it to everyone else if you would like it to yourselves.\n\nWe'll confirm whether there is a group rate and come back to you.\n\nNgā mihi,\nRyder Restore`,
-      summary: "Group of six asking for a discount. No group rate in the facts: confirm one before sending, or remove that line.",
+      body: `Kia ora Olivia,\n\nThanks for thinking of us for the hen party. Seats are $${PRICE_PER_SEAT} each and a session holds eight, so six of you fit in one session. Booking all eight seats closes it to everyone else if you would like it to yourselves.\n\nFor a group of six we can do 10% off the total.\n\nNgā mihi,\nRyder Restore`,
+      // Shows the safety check: the model offered a discount only the owner can give.
+      summary: guardedSummary(
+        "Group of six asking for a discount. No group rate in the facts: confirm one before sending, or remove that line.",
+        promiseProblems({
+          kind: "enquiry",
+          sourceId: "demo",
+          subject: "",
+          body: "For a group of six we can do 10% off the total.",
+          summary: "",
+        }),
+      ),
       isSynthetic: false,
       kind: "enquiry",
       sessionLabel: "",

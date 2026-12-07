@@ -367,6 +367,25 @@ button.badge:hover {
   color: var(--stone);
 }
 
+/* A draft that failed a safety check in lib/agent/draft-guard.ts */
+.summary[data-held="true"] {
+  border-left-color: var(--ember);
+  color: var(--ember);
+  font-weight: 500;
+}
+
+.heldTag {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--ember);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
+
 .fieldLabel {
   display: block;
   margin-top: 1rem;

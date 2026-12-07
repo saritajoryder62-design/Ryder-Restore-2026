@@ -10,6 +10,7 @@ on:
     paths:
       - "lib/agent/triage-model.ts"
       - "lib/agent/schemas.ts"
+      - "lib/agent/draft-guard.ts"
       - "lib/data.ts"
       - "evals/**"
       - ".github/workflows/evals.yml"
