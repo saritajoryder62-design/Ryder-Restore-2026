@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import {
   startCheckout,
   createSession as createSessionAction,
+  openDay as openDayAction,
   cancelBookingAsAdmin as cancelBookingAsAdminAction,
   moveBookingAsAdmin as moveBookingAsAdminAction,
   setSessionStatus as setSessionStatusAction,
@@ -65,6 +66,12 @@ interface BookingState {
     date: string;
     start: string;
   }) => Promise<ActionResult<Session>>;
+  /** Adds several sessions on one day; slots already there are skipped. */
+  openDay: (input: {
+    locationId: LocationId;
+    date: string;
+    starts: string[];
+  }) => Promise<ActionResult<{ added: string[]; skipped: string[] }>>;
 }
 
 const BookingContext = createContext<BookingState | null>(null);
@@ -189,6 +196,15 @@ export function BookingProvider({
     [refresh],
   );
 
+  const openDay = useCallback(
+    async (input: { locationId: LocationId; date: string; starts: string[] }) => {
+      const result = await openDayAction(input);
+      refresh();
+      return result;
+    },
+    [refresh],
+  );
+
   const value = useMemo<BookingState>(
     () => ({
       locations,
@@ -206,6 +222,7 @@ export function BookingProvider({
       moveBookingAsAdmin,
       setSessionStatus,
       createSession,
+      openDay,
     }),
     [
       locations,
@@ -223,6 +240,7 @@ export function BookingProvider({
       moveBookingAsAdmin,
       setSessionStatus,
       createSession,
+      openDay,
     ],
   );
 

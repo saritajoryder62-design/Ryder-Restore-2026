@@ -23,7 +23,7 @@ import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
 import { sendMail } from "@/lib/email/mailer";
 import { signInEmail } from "@/lib/email/templates";
 import { createCheckoutSession, refundBookingPayment } from "@/lib/stripe/payments";
-import { formatDate, formatTime, slotPhase } from "@/lib/utils";
+import { formatDate, formatTime, nzToday, slotPhase } from "@/lib/utils";
 import {
   sendBookingCancelled,
   sendBookingConfirmed,
@@ -644,6 +644,52 @@ export async function createSession(input: {
       status: data.status,
     },
   };
+}
+
+/**
+ * Opens a whole day at one location in one go: the usual evening slots plus
+ * any extras the admin added. Slots already on the roster are left alone and
+ * counted as skipped, so pressing it twice never errors or doubles up.
+ */
+export async function openDay(input: {
+  locationId: LocationId;
+  date: string;
+  starts: string[];
+}): Promise<ActionResult<{ added: string[]; skipped: string[] }>> {
+  if (!DATE_RE.test(input.date)) return { ok: false, error: "Use a YYYY-MM-DD date." };
+  if (input.date < nzToday()) return { ok: false, error: "That day has already gone." };
+
+  const starts = [...new Set(input.starts)].sort();
+  if (starts.length === 0) return { ok: false, error: "Pick at least one session time." };
+  if (starts.length > 24) return { ok: false, error: "That is too many sessions for one day." };
+  if (!starts.every((start) => TIME_RE.test(start))) {
+    return { ok: false, error: "Use 24-hour HH:MM start times." };
+  }
+
+  const supabase = await requireAdmin();
+  if (!supabase) return { ok: false, error: "Sign in to add sessions." };
+
+  const rows = starts.map((start) => ({
+    id: `${input.locationId}-${input.date}-${start.replace(":", "")}`,
+    location_id: input.locationId,
+    date: input.date,
+    start_time: start,
+    capacity: SEATS_PER_SESSION,
+    status: "open" as const,
+  }));
+
+  // ignoreDuplicates skips slots already on the roster; only new rows come back.
+  const { data, error } = await supabase
+    .from("sessions")
+    .upsert(rows, { onConflict: "location_id,date,start_time", ignoreDuplicates: true })
+    .select("start_time");
+
+  if (error) return { ok: false, error: error.message };
+
+  const added = (data ?? []).map((row) => String(row.start_time).slice(0, 5)).sort();
+  const skipped = starts.filter((start) => !added.includes(start));
+  refreshRoster();
+  return { ok: true, data: { added, skipped } };
 }
 
 export async function signIn(email: string, password: string): Promise<ActionResult<null>> {
