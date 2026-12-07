@@ -20,7 +20,7 @@ export default async function AdminPage() {
       (isAdmin): Promise<AgentQueue> | AgentQueue =>
         isAdmin
           ? getAgentQueue()
-          : { ready: false, notice: "Sign in as an admin to see the agent queue.", tasks: [], drafts: [], lastCheck: null, pageViews: null, approvals: null, runs: null },
+          : { ready: false, notice: "Sign in as an admin to see the agent queue.", tasks: [], drafts: [], lastCheck: null, pageViews: null, approvals: null, runs: null, spend: null },
     ),
   ]);
 

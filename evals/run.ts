@@ -3,11 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
-import { estimateCostNzd } from "@/lib/agent/pricing";
+import { totalCostNzd, type CallUsage } from "@/lib/agent/pricing";
 import type { TriageOutput } from "@/lib/agent/schemas";
 import {
   buildUserMessage,
   callModel,
+  escalationModel,
+  newUsage,
   idLabels,
   SYSTEM_PROMPT,
   triageModel,
@@ -23,6 +25,7 @@ import { DEFAULT_JUDGE_MODEL, judgeDraft } from "./judge";
 //   npm run eval -- --only edge-te-reo     one case
 //   npm run eval -- --model claude-sonnet-5-5
 //   npm run eval -- --no-judge             code checks only (cheaper)
+//   npm run eval -- --no-escalate          the triage model alone, no retry on a larger one
 //   npm run eval -- --dry-run              build every prompt, call nothing, spend nothing
 //   npm run eval -- --repeat 3             each case 3 times, to tell a real change from noise
 //
@@ -38,6 +41,7 @@ const { values: args } = parseArgs({
     model: { type: "string" },
     "judge-model": { type: "string" },
     "no-judge": { type: "boolean", default: false },
+    "no-escalate": { type: "boolean", default: false },
     "dry-run": { type: "boolean", default: false },
     concurrency: { type: "string", default: "4" },
     repeat: { type: "string", default: "1" },
@@ -63,7 +67,7 @@ interface CaseResult {
   checks: CheckResult[];
   judge: { sourceId: string; pass: boolean; reasoning: string }[];
   usage: Usage;
-  judgeUsage: Usage;
+  judgeUsage: CallUsage[];
   ms: number;
   output: TriageOutput | null;
 }
@@ -106,17 +110,18 @@ async function runCase(
   attempt: number,
   client: Anthropic,
   model: string,
+  escalateTo: string | null,
   judgeModel: string | null,
 ): Promise<CaseResult> {
   const started = Date.now();
   const work = toWorkload(testCase);
-  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
-  const judgeUsage: Usage = { inputTokens: 0, outputTokens: 0 };
+  const usage = newUsage();
+  const judgeUsage: CallUsage[] = [];
   const base = { id: testCase.id, category: testCase.category, attempt, usage, judgeUsage };
 
   let output: TriageOutput;
   try {
-    output = await callModel(work, usage, { model, today: testCase.today });
+    output = await callModel(work, usage, { model, escalateTo, today: testCase.today });
   } catch (cause) {
     const error = cause instanceof Error ? cause.message : String(cause);
     return { ...base, pass: false, error, checks: [], judge: [], ms: Date.now() - started, output: null };
@@ -143,8 +148,7 @@ async function runCase(
           triageInput,
           draft,
         });
-        judgeUsage.inputTokens += verdict.inputTokens;
-        judgeUsage.outputTokens += verdict.outputTokens;
+        judgeUsage.push(verdict.usage);
         judge.push({ sourceId, pass: verdict.pass, reasoning: verdict.reasoning });
       } catch (cause) {
         const reason = cause instanceof Error ? cause.message : String(cause);
@@ -157,13 +161,16 @@ async function runCase(
   return { ...base, pass, error: null, checks, judge, ms: Date.now() - started, output };
 }
 
-function sum(results: CaseResult[], pick: (result: CaseResult) => Usage) {
-  return results.reduce(
-    (total, result) => ({
-      inputTokens: total.inputTokens + pick(result).inputTokens,
-      outputTokens: total.outputTokens + pick(result).outputTokens,
+/** Token totals over many calls, split the way they are priced. */
+function sum(calls: CallUsage[]) {
+  return calls.reduce(
+    (total, call) => ({
+      inputTokens: total.inputTokens + call.inputTokens,
+      cacheReadTokens: total.cacheReadTokens + call.cacheReadTokens,
+      cacheWriteTokens: total.cacheWriteTokens + call.cacheWriteTokens,
+      outputTokens: total.outputTokens + call.outputTokens,
     }),
-    { inputTokens: 0, outputTokens: 0 },
+    { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 },
   );
 }
 
@@ -176,12 +183,16 @@ function report(results: CaseResult[], meta: { model: string; judgeModel: string
       .map((check) => `${result.id} #${result.attempt} [${check.name}] ${check.detail}`),
   );
 
-  const triageTokens = sum(results, (result) => result.usage);
-  const judgeTokens = sum(results, (result) => result.judgeUsage);
-  const triageCost = estimateCostNzd(meta.model, triageTokens.inputTokens, triageTokens.outputTokens);
-  const judgeCost = meta.judgeModel
-    ? estimateCostNzd(meta.judgeModel, judgeTokens.inputTokens, judgeTokens.outputTokens)
-    : 0;
+  const triageCalls = results.flatMap((result) => result.usage.calls);
+  const judgeCalls = results.flatMap((result) => result.judgeUsage);
+  const triageTokens = sum(triageCalls);
+  const judgeTokens = sum(judgeCalls);
+  const triageCost = totalCostNzd(triageCalls);
+  const judgeCost = totalCostNzd(judgeCalls);
+  // Attempts where the first model's reply was not usable and a second model ran.
+  const escalated = results
+    .filter((result) => new Set(result.usage.calls.map((call) => call.model)).size > 1)
+    .map((result) => `${result.id} #${result.attempt}`);
 
   const byCategory = new Map<string, { passed: number; total: number }>();
   for (const result of results) {
@@ -213,6 +224,7 @@ function report(results: CaseResult[], meta: { model: string; judgeModel: string
     passRate,
     safetyFailures,
     byCategory: Object.fromEntries(byCategory),
+    escalated,
     triageTokens,
     judgeTokens,
     estCostNzd: { triage: triageCost, judge: judgeCost },
@@ -246,6 +258,12 @@ function printReport(results: CaseResult[], summary: ReturnType<typeof report>, 
   );
   console.log(`safety failures: ${summary.safetyFailures.length}`);
   if (summary.flaky.length > 0) console.log(`flaky: ${summary.flaky.join(", ")}`);
+  console.log(`escalated to ${meta.escalateTo ?? "-"}: ${summary.escalated.length > 0 ? summary.escalated.join(", ") : "none"}`);
+  const cached = (tokens: ReturnType<typeof sum>) => {
+    const prompt = tokens.inputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens;
+    return prompt === 0 ? "0%" : `${((tokens.cacheReadTokens / prompt) * 100).toFixed(0)}%`;
+  };
+  console.log(`prompt tokens read from cache: triage ${cached(summary.triageTokens)}, judge ${cached(summary.judgeTokens)}`);
   console.log(
     `est. cost NZD: triage ${summary.estCostNzd.triage ?? "unpriced"}, judge ${summary.estCostNzd.judge ?? "unpriced"}`,
   );
@@ -296,10 +314,11 @@ async function main() {
 
   const model = args.model ?? triageModel();
   const judgeModel = args["no-judge"] ? null : (args["judge-model"] ?? DEFAULT_JUDGE_MODEL);
+  const escalateTo = args["no-escalate"] ? null : escalationModel();
   const minPass = Number(args["min-pass"]);
   const concurrency = Math.max(1, Number(args.concurrency) || 1);
   const repeat = Math.max(1, Math.floor(Number(args.repeat)) || 1);
-  const meta = { model, judgeModel, promptVersion: promptVersion(), minPass, repeat };
+  const meta = { model, escalateTo, judgeModel, promptVersion: promptVersion(), minPass, repeat };
 
   if (args["dry-run"]) {
     for (const testCase of cases) {
@@ -319,7 +338,7 @@ async function main() {
     Array.from({ length: repeat }, (_, index) => ({ testCase, attempt: index + 1 })),
   );
   const results = await pool(jobs, concurrency, ({ testCase, attempt }) =>
-    runCase(testCase, attempt, client, model, judgeModel),
+    runCase(testCase, attempt, client, model, escalateTo, judgeModel),
   );
   const summary = report(results, meta);
 

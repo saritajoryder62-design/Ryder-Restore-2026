@@ -16,6 +16,7 @@ import {
 } from "@/lib/data";
 import type { BookingEvent } from "@/lib/booking-events";
 import type { AgentQueue } from "@/lib/agent/schemas";
+import { summariseSpend, type SpendStats } from "@/lib/agent/pricing";
 import {
   demoContent,
   demoTriageAdditions,
@@ -34,6 +35,15 @@ import { nzToday } from "@/lib/utils";
 /** Long enough to see "Saving…" and "Running…", short enough not to annoy. */
 const DELAY_MS = 350;
 const AI_DELAY_MS = 1200;
+
+function addSpend(a: SpendStats, b: SpendStats): SpendStats {
+  return {
+    runs: a.runs + b.runs,
+    costNzd: Math.round((a.costNzd + b.costNzd) * 10_000) / 10_000,
+    unpricedRuns: a.unpricedRuns + b.unpricedRuns,
+    escalatedRuns: a.escalatedRuns + b.escalatedRuns,
+  };
+}
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -259,6 +269,7 @@ export function DemoAdmin({ initial }: { initial: DemoAdminData }) {
           drafts: [added.draft, ...queue.drafts],
           lastCheck,
           runs: [added.run, ...(queue.runs ?? [])].slice(0, 8),
+          spend: queue.spend && addSpend(queue.spend, summariseSpend([added.run])),
         };
         return json({
           ok: true,

@@ -1,7 +1,13 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { AgentRun, RunOutcome, RunSource } from "@/lib/agent/schemas";
-import { estimateCostNzd } from "@/lib/agent/pricing";
+import {
+  promptTokens,
+  summariseSpend,
+  totalCostNzd,
+  type CallUsage,
+  type SpendStats,
+} from "@/lib/agent/pricing";
 
 // One row in agent_runs per triage run: what ran, what it cost, what it made //
 // Written with the service role key. A failed write is logged and ignored, so
@@ -9,14 +15,15 @@ import { estimateCostNzd } from "@/lib/agent/pricing";
 
 // The price table lives in lib/agent/pricing.ts, so the test set in evals/ can
 // use it without importing the database client.
-export { AGENT_PRICING, estimateCostNzd } from "@/lib/agent/pricing";
+export { AGENT_PRICING, estimateCostNzd, totalCostNzd } from "@/lib/agent/pricing";
 
 export interface RunRecord {
   source: RunSource;
+  /** The models called, joined with " > " when the reply was escalated. */
   model: string;
   startedAt: string;
-  inputTokens: number;
-  outputTokens: number;
+  /** Every model call in the run: one, or two when the reply was escalated. */
+  calls: CallUsage[];
   tasksCreated: number;
   draftsCreated: number;
   outcome: RunOutcome;
@@ -32,9 +39,11 @@ export async function recordRun(run: RunRecord) {
         model: run.model,
         started_at: run.startedAt,
         finished_at: new Date().toISOString(),
-        input_tokens: run.inputTokens,
-        output_tokens: run.outputTokens,
-        est_cost_nzd: estimateCostNzd(run.model, run.inputTokens, run.outputTokens),
+        // input_tokens counts every prompt token, cached or not; the cost
+        // below prices the cached ones at the cache rate.
+        input_tokens: run.calls.reduce((sum, call) => sum + promptTokens(call), 0),
+        output_tokens: run.calls.reduce((sum, call) => sum + call.outputTokens, 0),
+        est_cost_nzd: totalCostNzd(run.calls),
         tasks_created: run.tasksCreated,
         drafts_created: run.draftsCreated,
         outcome: run.outcome,
@@ -60,6 +69,29 @@ interface RunRow {
   drafts_created: number;
   outcome: RunOutcome;
   error: string | null;
+}
+
+// Runs and cost over the last 30 days. Null when the table is not there yet //
+export async function getSpendStats(
+  admin: ReturnType<typeof createAdminClient>,
+): Promise<SpendStats | null> {
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const { data, error } = await admin
+    .from("agent_runs")
+    .select("model, input_tokens, est_cost_nzd")
+    .gte("started_at", since)
+    .limit(5000);
+
+  if (error) return null;
+
+  return summariseSpend(
+    ((data ?? []) as Pick<RunRow, "model" | "input_tokens" | "est_cost_nzd">[]).map((row) => ({
+      model: row.model,
+      inputTokens: row.input_tokens,
+      // PostgREST returns numeric as a string, to keep its precision.
+      estCostNzd: row.est_cost_nzd === null ? null : Number(row.est_cost_nzd),
+    })),
+  );
 }
 
 // The newest runs for the dashboard. Null when the table is not there yet //

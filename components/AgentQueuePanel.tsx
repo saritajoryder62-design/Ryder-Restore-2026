@@ -11,6 +11,7 @@ import type {
   PrepTask,
   TriageSummary,
 } from "@/lib/agent/schemas";
+import type { SpendStats } from "@/lib/agent/pricing";
 import { useAdminApi, type AdminApi } from "@/components/AdminApi";
 import styles from "./AgentQueuePanel.module.css";
 
@@ -85,6 +86,17 @@ function nzd(amount: number | null) {
   return amount < 0.01 ? "< $0.01" : `$${amount.toFixed(2)}`;
 }
 
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function spendLine(spend: SpendStats) {
+  let line = `Last 30 days: ${plural(spend.runs, "run", "runs")}, ${nzd(spend.costNzd)} in total.`;
+  if (spend.unpricedRuns > 0) line += ` ${plural(spend.unpricedRuns, "run has", "runs have")} no price.`;
+  line += ` ${plural(spend.escalatedRuns, "run", "runs")} retried on the larger model.`;
+  return line;
+}
+
 function triageMessage(triage: TriageSummary | undefined, health: HealthCheck | null | undefined) {
   const parts: string[] = [];
   if (health) parts.push(`Health check: ${HEALTH_LABEL[health.status].toLowerCase()}.`);
@@ -112,6 +124,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
   const aiFailing = latestRun?.outcome === "failed";
   const badgeStatus = lastCheck && aiFailing && lastCheck.status === "ok" ? "degraded" : lastCheck?.status;
   const [approvals, setApprovals] = useState<ApprovalStats | null>(initial.approvals);
+  const [spend, setSpend] = useState<SpendStats | null>(initial.spend);
   const [running, setRunning] = useState(false);
   const [showChecks, setShowChecks] = useState(false);
   // Ids with a request in flight, so a row cannot be clicked twice.
@@ -155,6 +168,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
       setLastCheck(data.queue.lastCheck);
       setRuns(data.queue.runs);
       setApprovals(data.queue.approvals);
+      setSpend(data.queue.spend);
     } else if (data.health) {
       setLastCheck(data.health);
     }
@@ -452,6 +466,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
 
         <div>
           <h3 className={styles.subheading}>Recent runs</h3>
+          {spend && spend.runs > 0 && <p className={styles.auditStat}>{spendLine(spend)}</p>}
           {runs === null ? (
             <p className={styles.empty}>{NO_AUDIT}</p>
           ) : runs.length === 0 ? (
