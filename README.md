@@ -93,10 +93,10 @@ Prompt and model changes are tested against a fixed set of enquiries before they
 - **Safety checks are code, not opinion.** [`evals/graders.ts`](evals/graders.ts) checks every reply for ids the model was not given, leaked details of other customers, and each case's banned text, such as a promised refund or free session. Any miss fails the whole run, whatever the pass rate.
 - **Quality is graded by a second model.** [`evals/judge.ts`](evals/judge.ts) sends each draft to `claude-sonnet-5-5` with the case's rubric, which checks that the reply answers the question, uses only the facts given, and keeps the right tone.
 - **Each case runs three times** (`--repeat 3`), so a real change can be told apart from noise. A run passes at 85% of attempts with no safety failures.
-- **It found real bugs.** The first full run passed 67 of 75 attempts. The model sometimes miscopied long ids, left `[placeholders]` in emails, and listed every arrival note when asked about one item. After prompt and id fixes, the run passes 77 of 78 attempts with no safety failures, for about NZ$1.
+- **It found real bugs.** The first full run passed 67 of 75 attempts. The model sometimes miscopied long ids, left `[placeholders]` in emails, and listed every arrival note when asked about one item. After prompt and id fixes, the run passes 77 of 78 attempts with no safety failures. With prompt caching a full run costs about NZ$0.54.
 - **It runs in CI.** [`.github/workflows/evals.yml`](.github/workflows/evals.yml) runs the grader unit tests and the full eval set on every pull request that changes the prompt, the schema or the business facts.
 
-Run it locally with `npm run eval`. Useful flags: `--only <case>`, `--model <id>`, `--no-judge`, `--dry-run`, `--repeat N`.
+Run it locally with `npm run eval`. Useful flags: `--only <case>`, `--model <id>`, `--no-judge`, `--dry-run`, `--repeat N`, `--no-escalate`.
 
 ## Testing
 
