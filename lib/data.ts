@@ -36,7 +36,13 @@ export const ARRIVAL_NOTES = [
 export const BEGINNERS =
   "Yes, beginners are welcome. The lower bench sits roughly 10 degrees cooler than the top, so first-timers can start there and move up as they get used to the heat.";
 
-export type LocationId ="ngakuru" | "hamurana" | "pukehina";
+/**
+ * Parking (owner confirmed, 2026-12-07). The FAQ and the AI triage prompt both
+ * read it from here.
+ */
+export const PARKING = "Yes, you can park at the meeting point for every location.";
+
+export type LocationId = "ngakuru" | "hamurana" | "pukehina";
 
 export interface SaunaLocation {
   id: LocationId;
@@ -297,6 +303,10 @@ export const FAQS: { q: string; a: string }[] = [
   {
     q: "Is it a shared session?",
     a: "Yes — every session is a community sauna shared with up to seven other people. If you would rather have the trailer to yourself, book all eight seats and the session is closed to everyone else.",
+  },
+  {
+    q: "Is there parking?",
+    a: PARKING,
   },
   {
     q: "What if the weather turns?",
