@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, ImagePlus, Save, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAdminApi } from "@/components/AdminApi";
 
 // Content studio: brief in, draft social posts out //
 // Drafts can be saved with a photo and marked posted. Nothing is posted to
@@ -46,6 +47,7 @@ const EXAMPLES = [
 ];
 
 export function ContentStudio() {
+  const { fetch } = useAdminApi();
   const [brief, setBrief] = useState("");
   const [platform, setPlatform] = useState<Platform>("both");
   const [tone, setTone] = useState<Tone>("warm");
@@ -67,7 +69,7 @@ export function ContentStudio() {
     } catch (caught) {
       setDraftsError(caught instanceof Error ? caught.message : "Could not load saved drafts.");
     }
-  }, []);
+  }, [fetch]);
 
   useEffect(() => {
     // Load once on mount; the fetch's setState runs after it resolves.
@@ -351,6 +353,7 @@ function SavedDrafts({
 }
 
 function SavedDraftCard({ draft, onChange }: { draft: SavedDraft; onChange: () => Promise<void> }) {
+  const { fetch } = useAdminApi();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const posted = draft.status === "posted";

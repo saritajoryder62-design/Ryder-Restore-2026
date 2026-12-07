@@ -11,6 +11,7 @@ import type {
   PrepTask,
   TriageSummary,
 } from "@/lib/agent/schemas";
+import { useAdminApi, type AdminApi } from "@/components/AdminApi";
 import styles from "./AgentQueuePanel.module.css";
 
 // Daily check, prep tasks and the email drafts waiting for approval //
@@ -47,9 +48,9 @@ const NO_AUDIT =
   "Not recorded yet. Run supabase/migrations/agent_audit.sql in the Supabase SQL editor.";
 
 // Small helpers //
-async function call(url: string, method: "POST" | "PATCH", body: unknown) {
+async function call(fetcher: AdminApi["fetch"], url: string, method: "POST" | "PATCH", body: unknown) {
   try {
-    const response = await fetch(url, {
+    const response = await fetcher(url, {
       method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -97,6 +98,7 @@ function triageMessage(triage: TriageSummary | undefined, health: HealthCheck | 
 }
 
 export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
+  const { fetch: apiFetch } = useAdminApi();
   // State //
   const [tasks, setTasks] = useState<PrepTask[]>(initial.tasks);
   const [drafts, setDrafts] = useState<EmailDraft[]>(initial.drafts);
@@ -138,7 +140,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
   async function runTriage() {
     setRunning(true);
     setToast(null);
-    const result = await call("/api/agent/daily-triage", "POST", { runSyntheticCheck: true });
+    const result = await call(apiFetch, "/api/agent/daily-triage", "POST", { runSyntheticCheck: true });
     setRunning(false);
 
     if (!result.ok) {
@@ -170,7 +172,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
     // Tick straight away, and put it back if the save fails.
     apply(status);
     setBusyFor(task.id, true);
-    const result = await call("/api/agent/update-status", "PATCH", {
+    const result = await call(apiFetch, "/api/agent/update-status", "PATCH", {
       kind: "prep_task",
       id: task.id,
       status,
@@ -189,7 +191,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
 
   async function sendDraft(draft: EmailDraft) {
     setBusyFor(draft.id, true);
-    const result = await call("/api/agent/send-draft", "POST", {
+    const result = await call(apiFetch, "/api/agent/send-draft", "POST", {
       draftId: draft.id,
       subject: draft.subject,
       body: draft.body,
@@ -206,7 +208,7 @@ export function AgentQueuePanel({ initial }: { initial: AgentQueue }) {
 
   async function dismissDraft(draft: EmailDraft) {
     setBusyFor(draft.id, true);
-    const result = await call("/api/agent/update-status", "PATCH", {
+    const result = await call(apiFetch, "/api/agent/update-status", "PATCH", {
       kind: "email_draft",
       id: draft.id,
       status: "dismissed",

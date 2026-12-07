@@ -11,8 +11,8 @@ import {
   type SaunaLocation,
   type Session,
 } from "@/lib/data";
-import { signOut } from "@/app/actions";
 import type { ActionResult } from "@/app/actions";
+import { useAdminApi } from "@/components/AdminApi";
 import {
   addDays,
   cn,
@@ -90,6 +90,7 @@ export function AdminDashboard({
     createSession,
     openDay,
   } = useBookings();
+  const { signOut } = useAdminApi();
 
   const bookingsBySession = useMemo(() => {
     const map = new Map<string, Booking[]>();

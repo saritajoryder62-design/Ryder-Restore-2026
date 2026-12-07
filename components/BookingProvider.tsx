@@ -30,7 +30,7 @@ interface NewBooking {
   seats: number;
 }
 
-interface BookingState {
+export interface BookingState {
   locations: SaunaLocation[];
   sessions: Session[];
   /** True once Supabase credentials are present; false while the seed roster stands in. */
@@ -74,7 +74,8 @@ interface BookingState {
   }) => Promise<ActionResult<{ added: string[]; skipped: string[] }>>;
 }
 
-const BookingContext = createContext<BookingState | null>(null);
+/** Exported for the /demo dashboard, which provides an in-memory roster instead. */
+export const BookingContext = createContext<BookingState | null>(null);
 
 function byWhen(a: Session, b: Session) {
   return `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`);

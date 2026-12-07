@@ -59,6 +59,19 @@ export default async function AdminLoginPage() {
         <Suspense fallback={null}>
           <LoginForm />
         </Suspense>
+
+        <div className="mx-auto mt-12 max-w-md border-t border-clay pt-8 text-center">
+          <p className="text-sm leading-relaxed text-stone">
+            Here to look around? The demo dashboard runs on sample data, with every button working
+            and nothing saved.
+          </p>
+          <Link
+            href="/demo"
+            className="mt-5 inline-flex items-center gap-2 rounded-full border border-ember-700 px-5 py-2.5 text-sm font-medium text-ember-700 transition-colors hover:bg-ember-700 hover:text-bone"
+          >
+            View demo dashboard
+          </Link>
+        </div>
       </div>
     </div>
   );
