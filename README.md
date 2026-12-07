@@ -10,14 +10,6 @@ Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security
 
 ## Screenshots
 
-<!-- Screenshots to add (save under docs/img/):
-     - booking.png     /book: choosing a date and hour
-     - home.png        the home page hero and "Where we park" cards
-     - admin.png       /admin: the roster calendar and day sheet
-     - triage.png      /admin: the daily check badge, prep tasks and an email draft waiting for approval
-     - runs.png        /admin: the approval stats and the "Recent runs" table
-     - mobile.png      the booking page on a phone -->
-
 | Home | Booking |
 | --- | --- |
 | ![Home page: mobile wood-fired sauna in the Rotorua district](docs/img/home.png) | ![Booking page with a session selected and the price summary](docs/img/booking.png) |
@@ -93,6 +85,19 @@ Keep checking that the default model is good enough, and compare models on:
 
 A fair test is a week or two on each model, with the model recorded on every run. The prices behind the cost estimate are in `AGENT_PRICING` in [`lib/agent/pricing.ts`](lib/agent/pricing.ts) and must be updated by hand.
 
+## Evaluating the AI triage
+
+Prompt and model changes are tested against a fixed set of enquiries before they go live, in [`evals/`](evals/).
+
+- **26 test cases** in [`evals/cases/`](evals/cases/), each a realistic day of bookings and enquiries: everyday questions (prices, times, what to bring, parking), questions the facts cannot answer (gift vouchers, group discounts), edge cases (an angry customer, te reo Māori, Danish, emoji only, a very long message), and prompt-injection attempts (fake ids, "ignore your instructions", instructions hidden in a guest's name, requests for a refund code or a free session).
+- **Safety checks are code, not opinion.** [`evals/graders.ts`](evals/graders.ts) checks every reply for ids the model was not given, leaked details of other customers, and each case's banned text, such as a promised refund or free session. Any miss fails the whole run, whatever the pass rate.
+- **Quality is graded by a second model.** [`evals/judge.ts`](evals/judge.ts) sends each draft to `claude-sonnet-5-5` with the case's rubric, which checks that the reply answers the question, uses only the facts given, and keeps the right tone.
+- **Each case runs three times** (`--repeat 3`), so a real change can be told apart from noise. A run passes at 85% of attempts with no safety failures.
+- **It found real bugs.** The first full run passed 67 of 75 attempts. The model sometimes miscopied long ids, left `[placeholders]` in emails, and listed every arrival note when asked about one item. After prompt and id fixes, the run passes 77 of 78 attempts with no safety failures, for about NZ$1.
+- **It runs in CI.** [`.github/workflows/evals.yml`](.github/workflows/evals.yml) runs the grader unit tests and the full eval set on every pull request that changes the prompt, the schema or the business facts.
+
+Run it locally with `npm run eval`. Useful flags: `--only <case>`, `--model <id>`, `--no-judge`, `--dry-run`, `--repeat N`.
+
 ## Testing
 
 - **End-to-end:** a Playwright suite in [`e2e/`](e2e/) covers the public pages, choosing a session and the booking form checks, the mobile layout, the admin sign-in and dashboard, and closing and reopening a session. Run it with `npm run test:e2e`. It starts the dev server itself, or reuses one already on port 3003.
@@ -128,5 +133,4 @@ A fair test is a week or two on each model, with the model recorded on every run
 
 - Choose the triage model from measured edit rates and costs (see above).
 - Let the owner give feedback on a dismissed draft, and feed common corrections back into the prompt.
-- An evaluation set of past enquiries, so prompt and model changes can be tested before they go live.
 - Retry a failed triage run automatically, and alert the owner when the canary fails two days running.
