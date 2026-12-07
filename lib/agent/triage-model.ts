@@ -5,6 +5,7 @@ import { ARRIVAL_NOTES, BEGINNERS, CANCELLATION_POLICY, PARKING, PRICE_PER_SEAT,
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
 import { nzToday } from "@/lib/utils";
 import { TriageOutputSchema, type TriageOutput } from "@/lib/agent/schemas";
+import { callUsage, type CallUsage } from "@/lib/agent/pricing";
 
 // The model step of the daily triage: prompt in, checked output back //
 // Kept apart from lib/agent/triage.ts so it has no database import at all. The
@@ -22,11 +23,43 @@ export function triageModel() {
   return process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
 }
 
-/** Tokens the model call used, filled in by callModel() for the run log. */
-export interface Usage {
-  inputTokens: number;
-  outputTokens: number;
+/**
+ * Tried once when the first model's reply cannot be used: it refused, was cut
+ * off, did not match the schema, or used an id it was not given. Only those
+ * replies go to the larger model, so a normal day stays at the small model's
+ * price. Override with ANTHROPIC_ESCALATION_MODEL; set it to "none" to turn
+ * the retry off.
+ */
+export const DEFAULT_ESCALATION_MODEL = "claude-sonnet-5-5";
+
+export function escalationModel(): string | null {
+  const model = process.env.ANTHROPIC_ESCALATION_MODEL || DEFAULT_ESCALATION_MODEL;
+  return model === "none" ? null : model;
 }
+
+/** Every model call in one triage, filled in by callModel() for the run log. */
+export interface Usage {
+  calls: CallUsage[];
+}
+
+export function newUsage(): Usage {
+  return { calls: [] };
+}
+
+/**
+ * The models called, in order, for the run log: "claude-haiku-5-5", or
+ * "claude-haiku-5-5 > claude-sonnet-5-5" when the reply was escalated.
+ */
+export function modelsUsed(usage: Usage, fallback: string) {
+  const models = [...new Set(usage.calls.map((call) => call.model))];
+  return models.length > 0 ? models.join(" > ") : fallback;
+}
+
+/**
+ * A reply that came back but cannot be used. Worth retrying on a larger model,
+ * unlike an API error (bad key, rate limit), which would fail there too.
+ */
+export class UnusableReplyError extends Error {}
 
 export interface EnquiryRow {
   id: string;
@@ -172,20 +205,57 @@ export function buildUserMessage(work: Workload, today: string = nzToday()) {
   return JSON.stringify(payload, null, 2);
 }
 
-// One model call, with the reply held to the Zod schema //
-/** `model` and `today` are parameters only so the test set can set them. */
+/** Labels in the reply that were never given to the model. */
+export function unknownLabels(output: TriageOutput, labels: IdLabels) {
+  const used = [
+    ...output.prepTasks.flatMap((task) => [task.sessionId, ...(task.bookingId === null ? [] : [task.bookingId])]),
+    ...output.emailDrafts.map((draft) => draft.sourceId),
+  ];
+  return used.filter((label) => !labels.fromLabel.has(label.trim()));
+}
+
+// The model call, with the reply held to the Zod schema //
+/**
+ * One call on the triage model and, only if that reply cannot be used, one
+ * more on the escalation model. `model`, `escalateTo` and `today` are
+ * parameters only so the test set can set them.
+ */
 export async function callModel(
   work: Workload,
   usage: Usage,
-  options: { model?: string; today?: string } = {},
+  options: { model?: string; escalateTo?: string | null; today?: string } = {},
 ): Promise<TriageOutput> {
   const client = new Anthropic();
+  const first = options.model ?? triageModel();
+  const second = options.escalateTo === undefined ? escalationModel() : options.escalateTo;
 
+  const canEscalate = Boolean(second) && second !== first;
+
+  try {
+    return await callOnce(client, first, work, usage, options.today, { isLastTry: !canEscalate });
+  } catch (cause) {
+    if (!(cause instanceof UnusableReplyError) || !canEscalate || !second) throw cause;
+    console.warn(`[agent] ${first} reply not usable: ${cause.message} Retrying on ${second}.`);
+    return callOnce(client, second, work, usage, options.today, { isLastTry: true });
+  }
+}
+
+async function callOnce(
+  client: Anthropic,
+  model: string,
+  work: Workload,
+  usage: Usage,
+  today: string | undefined,
+  { isLastTry }: { isLastTry: boolean },
+): Promise<TriageOutput> {
   const response = await client.messages.parse({
-    model: options.model ?? triageModel(),
+    model,
     max_tokens: 16000,
-    system: SYSTEM_PROMPT,
-    messages: [{ role: "user", content: buildUserMessage(work, options.today) }],
+    // The system prompt is the same on every run, so it is cached: a second
+    // run within five minutes (a retry, the test set) reads it at a tenth of
+    // the price. The daily run on its own is too far apart to hit the cache.
+    system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+    messages: [{ role: "user", content: buildUserMessage(work, today) }],
     output_config: {
       effort: "medium",
       format: zodOutputFormat(TriageOutputSchema),
@@ -193,21 +263,28 @@ export async function callModel(
   });
 
   // Recorded before the checks below: a cut-off or refused reply is still billed.
-  usage.inputTokens = response.usage.input_tokens;
-  usage.outputTokens = response.usage.output_tokens;
+  usage.calls.push(callUsage(model, response.usage));
 
   if (response.stop_reason === "refusal") {
-    throw new Error("The model declined this request.");
+    throw new UnusableReplyError("The model declined this request.");
   }
   if (response.stop_reason === "max_tokens") {
-    throw new Error("The model's reply was cut off before it finished.");
+    throw new UnusableReplyError("The model's reply was cut off before it finished.");
   }
 
   // parse() has already checked the shape; this second pass is so nothing
   // reaches the database on the strength of a type assertion alone.
   const checked = TriageOutputSchema.safeParse(response.parsed_output);
   if (!checked.success) {
-    throw new Error("The model's reply did not match the expected shape.");
+    throw new UnusableReplyError("The model's reply did not match the expected shape.");
   }
-  return withDatabaseIds(checked.data, idLabels(work));
+
+  // A made-up id is worth a retry. On the last try the rest of the reply is
+  // kept: save() drops only the items with an id it does not know.
+  const labels = idLabels(work);
+  const unknown = unknownLabels(checked.data, labels);
+  if (unknown.length > 0 && !isLastTry) {
+    throw new UnusableReplyError(`The model's reply used ids it was not given: ${unknown.join(", ")}.`);
+  }
+  return withDatabaseIds(checked.data, labels);
 }

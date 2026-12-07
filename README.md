@@ -79,13 +79,19 @@ The assistant can only suggest. Every point below is enforced in code, not by th
 
 `DEFAULT_MODEL` in `lib/agent/triage-model.ts` is `claude-haiku-5-5`. Set `ANTHROPIC_MODEL` to use a different model without changing code.
 
-This is a routine daily job, so the default is the smallest model, at a fraction of the cost of the larger ones. Keep checking that it is good enough, and compare models on:
+This is a routine daily job, so the default is the smallest model, at a fraction of the cost of the larger ones.
+
+When the small model's reply cannot be used (it refused, was cut off, did not match the schema, or used an id it was not given), the same request is sent once to `claude-sonnet-5-5`. Set `ANTHROPIC_ESCALATION_MODEL` to change that model, or to `none` to turn the retry off. The run log then shows both models, for example `claude-haiku-5-5 > claude-sonnet-5-5`, and the cost of both calls.
+
+The system prompt is sent with a prompt-cache marker. The daily run is too far apart to reuse it, but a retry or a run of the test set within five minutes reads it at a tenth of the price.
+
+Keep checking that the default model is good enough, and compare models on:
 
 - **Draft quality:** read the drafts side by side for the same day's bookings and enquiries. Look for invented facts, wrong dates or places, and tone.
 - **Edit rate:** the "edited" and "dismissed" percentages on the dashboard. A cheaper model that gets edited much more often costs the owner time instead.
 - **Cost per run:** the "Est. cost" column in "Recent runs", from `agent_runs`.
 
-A fair test is a week or two on each model, with the model recorded on every run. The prices behind the cost estimate are in `AGENT_PRICING` in [`lib/agent/runs.ts`](lib/agent/runs.ts) and must be updated by hand.
+A fair test is a week or two on each model, with the model recorded on every run. The prices behind the cost estimate are in `AGENT_PRICING` in [`lib/agent/pricing.ts`](lib/agent/pricing.ts) and must be updated by hand.
 
 ## Testing
 

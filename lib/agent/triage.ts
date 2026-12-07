@@ -15,6 +15,8 @@ import {
   callModel,
   triageModel,
   type EnquiryRow,
+  newUsage,
+  modelsUsed,
   type Usage,
   type Workload,
 } from "@/lib/agent/triage-model";
@@ -211,13 +213,13 @@ export async function save(admin: Admin, work: Workload, output: TriageOutput) {
 // One run, logged to agent_runs whatever happens //
 export async function runTriage(source: RunSource): Promise<TriageSummary> {
   const startedAt = new Date().toISOString();
-  const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+  const usage = newUsage();
   const log = (outcome: RunOutcome, summary: TriageSummary | null, error: string | null) =>
     recordRun({
       source,
-      model: triageModel(),
+      model: modelsUsed(usage, triageModel()),
       startedAt,
-      ...usage,
+      calls: usage.calls,
       tasksCreated: summary?.tasksCreated ?? 0,
       draftsCreated: summary?.draftsCreated ?? 0,
       outcome,

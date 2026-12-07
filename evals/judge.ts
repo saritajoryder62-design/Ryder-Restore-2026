@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { callUsage, type CallUsage } from "@/lib/agent/pricing";
 import type { TriageOutput } from "@/lib/agent/schemas";
 
 // Model-graded check: does one draft meet the case's rubric? //
@@ -27,8 +28,7 @@ In reasoning, quote the parts of the draft that decide the verdict, in two to fi
 export interface JudgeResult {
   pass: boolean;
   reasoning: string;
-  inputTokens: number;
-  outputTokens: number;
+  usage: CallUsage;
 }
 
 export async function judgeDraft(
@@ -44,10 +44,14 @@ export async function judgeDraft(
   },
 ): Promise<JudgeResult> {
   const { draft } = options;
-  const content = [
-    `<rubric>\n${options.rubric}\n</rubric>`,
-    `<assistant_instructions>\n${options.triageInstructions}\n</assistant_instructions>`,
+  // Ordered from most shared to least, each part cached up to its marker: the
+  // instructions are the same for every call, the input and rubric for every
+  // draft and repeat of one case. Only the draft itself is new each time.
+  const caseContext = [
     `<assistant_input>\n${options.triageInput}\n</assistant_input>`,
+    `<rubric>\n${options.rubric}\n</rubric>`,
+  ].join("\n");
+  const draftText = [
     `<draft kind="${draft.kind}" source_id="${draft.sourceId}">`,
     `<subject>${draft.subject}</subject>`,
     `<body>\n${draft.body}\n</body>`,
@@ -58,22 +62,37 @@ export async function judgeDraft(
   const response = await client.messages.parse({
     model: options.model,
     max_tokens: 4000,
-    system: JUDGE_SYSTEM,
-    messages: [{ role: "user", content }],
+    system: [
+      { type: "text", text: JUDGE_SYSTEM },
+      {
+        type: "text",
+        text: `<assistant_instructions>\n${options.triageInstructions}\n</assistant_instructions>`,
+        cache_control: { type: "ephemeral" },
+      },
+    ],
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: caseContext, cache_control: { type: "ephemeral" } },
+          { type: "text", text: draftText },
+        ],
+      },
+    ],
     output_config: {
       effort: "medium",
       format: zodOutputFormat(JudgeSchema),
     },
   });
 
-  const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+  const usage = callUsage(options.model, response.usage);
 
   if (response.stop_reason === "refusal") {
-    return { pass: false, reasoning: "Judge declined to grade this draft.", ...usage };
+    return { pass: false, reasoning: "Judge declined to grade this draft.", usage };
   }
   const checked = JudgeSchema.safeParse(response.parsed_output);
   if (response.stop_reason === "max_tokens" || !checked.success) {
-    return { pass: false, reasoning: "Judge reply was cut off or malformed.", ...usage };
+    return { pass: false, reasoning: "Judge reply was cut off or malformed.", usage };
   }
-  return { ...checked.data, ...usage };
+  return { ...checked.data, usage };
 }
