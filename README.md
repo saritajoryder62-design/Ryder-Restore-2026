@@ -13,10 +13,10 @@ Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security
 | Home | Booking |
 | --- | --- |
 | ![Home page: mobile wood-fired sauna in the Rotorua district](docs/img/home.png) | ![Booking page with a session selected and the price summary](docs/img/booking.png) |
-| **Admin: AI triage queue** | **Admin: run log and costs** |
-| ![AI-drafted reply to a test enquiry, waiting for admin approval](docs/img/triage.png) | ![Recent triage runs with model, token counts and cost](docs/img/runs.png) |
-| **Admin: session roster** | **Stripe Checkout (test mode)** |
-| ![Admin roster calendar with upcoming sessions and seats booked](docs/img/admin.png) | ![Stripe Checkout for one seat, NZ$35, in test mode](docs/img/checkout.png) |
+| **Admin: AI triage queue (sample data)** | **Admin: run log and costs (sample data)** |
+| ![Prep tasks and AI-drafted replies waiting for approval; one draft offered a discount and is marked for a check](docs/img/triage.png) | ![Approval rates, 30-day spend, and recent triage runs with model, token counts and cost](docs/img/runs.png) |
+| **Admin: session roster (sample data)** | **Stripe Checkout (test mode)** |
+| ![Admin roster: upcoming sessions and a 30-day calendar of seats booked](docs/img/admin.png) | ![Stripe Checkout for one seat, NZ$35, in test mode](docs/img/checkout.png) |
 
 ## What it does
 

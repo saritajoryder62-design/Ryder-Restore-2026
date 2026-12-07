@@ -22,16 +22,19 @@ export function Themes() {
 
         <ul className="mt-16 grid gap-px border-t border-clay md:mt-20 md:grid-cols-2">
           {SESSION_THEMES.map((theme, index) => (
-            <Reveal key={theme.name} delay={index * 0.06}>
-              <li className="flex h-full flex-col border-b border-clay py-8 md:py-10 md:pr-12">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-                  <h3 className="font-display text-2xl font-light text-ink">{theme.name}</h3>
-                  <p className="text-xs tracking-[0.12em] text-stone uppercase">
-                    {theme.audience}
-                  </p>
-                </div>
-                <p className="mt-4 max-w-lg text-sm leading-relaxed text-stone">{theme.body}</p>
-              </li>
+            <Reveal
+              as="li"
+              key={theme.name}
+              delay={index * 0.06}
+              className="flex h-full flex-col border-b border-clay py-8 md:py-10 md:pr-12"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+                <h3 className="font-display text-2xl font-light text-ink">{theme.name}</h3>
+                <p className="text-xs tracking-[0.12em] text-stone uppercase">
+                  {theme.audience}
+                </p>
+              </div>
+              <p className="mt-4 max-w-lg text-sm leading-relaxed text-stone">{theme.body}</p>
             </Reveal>
           ))}
         </ul>

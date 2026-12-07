@@ -71,16 +71,19 @@ export function About() {
 
           <ol className="mt-14 space-y-px border-t border-clay">
             {HERITAGE.map((entry, index) => (
-              <Reveal key={entry.place} delay={index * 0.06}>
-                <li className="grid gap-3 border-b border-clay py-8 md:grid-cols-[14rem_1fr] md:gap-10">
-                  <div>
-                    <h3 className="font-display text-xl font-light text-ink">{entry.place}</h3>
-                    <p className="mt-1 text-xs tracking-[0.12em] text-stone uppercase">
-                      {entry.era}
-                    </p>
-                  </div>
-                  <p className="max-w-2xl text-sm leading-relaxed text-stone">{entry.body}</p>
-                </li>
+              <Reveal
+                as="li"
+                key={entry.place}
+                delay={index * 0.06}
+                className="grid gap-3 border-b border-clay py-8 md:grid-cols-[14rem_1fr] md:gap-10"
+              >
+                <div>
+                  <h3 className="font-display text-xl font-light text-ink">{entry.place}</h3>
+                  <p className="mt-1 text-xs tracking-[0.12em] text-stone uppercase">
+                    {entry.era}
+                  </p>
+                </div>
+                <p className="max-w-2xl text-sm leading-relaxed text-stone">{entry.body}</p>
               </Reveal>
             ))}
           </ol>
