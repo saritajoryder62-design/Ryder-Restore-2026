@@ -50,3 +50,6 @@ test-results/
 .playwright/
 # Owner to-do list (local only)
 TODO.pdf
+
+# Eval run output (CI keeps each run as a workflow artifact)
+/evals/results/
