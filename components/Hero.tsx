@@ -37,8 +37,12 @@ export function Hero() {
       />
 
       <div className="shell pt-28 pb-10 md:pt-36 md:pb-20">
+        {/* Hero text rises into place but never starts invisible. framer-motion
+            writes the initial state into the HTML, so opacity 0 hid the text until
+            the JavaScript loaded: on a slow phone that pushed Largest Contentful
+            Paint (the paragraph below, on mobile) to 6.3 s. */}
         <motion.p
-          initial={{ opacity: 0, y: 16 }}
+          initial={{ y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease }}
           className="eyebrow text-clay"
@@ -46,8 +50,6 @@ export function Hero() {
           Mobile wood-fired sauna · Aotearoa New Zealand
         </motion.p>
 
-        {/* Rises without fading in: the heading is the largest paint on the page,
-            and fading it in from nothing delayed Largest Contentful Paint by ~1 s. */}
         <motion.h1
           initial={{ y: 28 }}
           animate={{ opacity: 1, y: 0 }}
@@ -59,7 +61,7 @@ export function Hero() {
         </motion.h1>
 
         <motion.p
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, delay: 0.18, ease }}
           className="mt-6 max-w-xl text-base leading-relaxed text-mist md:mt-8 md:text-lg"
@@ -69,7 +71,7 @@ export function Hero() {
         </motion.p>
 
         <motion.div
-          initial={{ opacity: 0, y: 24 }}
+          initial={{ y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, delay: 0.28, ease }}
           className="mt-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-5 md:mt-11"
