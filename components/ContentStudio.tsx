@@ -392,7 +392,7 @@ function SavedDraftCard({ draft, onChange }: { draft: SavedDraft; onChange: () =
   }
 
   return (
-    <li className={cn("flex flex-col overflow-hidden rounded-3xl border border-clay bg-bone", posted && "opacity-70")}>
+    <li className={cn("flex flex-col overflow-hidden rounded-3xl border border-clay bg-bone", posted && "bg-linen")}>
       {draft.imageUrl ? (
         // Signed Supabase URLs change every load, so next/image caching does not help here.
         // eslint-disable-next-line @next/next/no-img-element

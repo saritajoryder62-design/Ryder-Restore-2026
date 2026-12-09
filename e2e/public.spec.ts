@@ -164,3 +164,25 @@ test.describe("admin is locked when signed out", () => {
     expect((await request.post("/api/agent/synthetic-check")).status()).toBe(401);
   });
 });
+
+test.describe("admin demo", () => {
+  test("opens without signing in, and triage runs on sample data with no network calls", async ({ page }) => {
+    const errors = collectPageErrors(page);
+    const response = await page.goto("/demo");
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: "Today’s queue" })).toBeVisible();
+
+    // The demo answers every action in the browser: nothing may reach an API
+    // route, except the site-wide page-view counter (production only).
+    const apiCalls: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (pathname.startsWith("/api/") && pathname !== "/api/page-view") apiCalls.push(pathname);
+    });
+
+    await page.getByRole("button", { name: "Run Daily Check & Triage" }).click();
+    await expect(page.getByRole("status")).toContainText("No AI was called");
+    expect(apiCalls).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});

@@ -102,7 +102,7 @@ export function Navbar() {
         "fixed inset-x-0 top-0 z-50 transition-colors duration-500",
         overHero
           ? "bg-transparent"
-          : "border-b border-clay/70 bg-bone/85 backdrop-blur-md supports-[backdrop-filter]:bg-bone/70",
+          : "border-b border-clay/70 bg-bone/95 backdrop-blur-md",
       )}
     >
       <nav

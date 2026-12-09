@@ -20,16 +20,19 @@ export function Etiquette() {
 
         <ol className="mt-16 grid gap-px border-t border-white/10 md:mt-20 md:grid-cols-2">
           {ETIQUETTE.map((rule, index) => (
-            <Reveal key={rule.title} delay={index * 0.05}>
-              <li className="flex h-full gap-6 border-b border-white/10 py-8 md:gap-8 md:py-10 md:pr-12">
-                <span className="font-display text-sm font-light tabular-nums text-clay">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div>
-                  <h3 className="font-display text-xl font-light text-bone">{rule.title}</h3>
-                  <p className="mt-2.5 max-w-md text-sm leading-relaxed text-mist">{rule.body}</p>
-                </div>
-              </li>
+            <Reveal
+              as="li"
+              key={rule.title}
+              delay={index * 0.05}
+              className="flex h-full gap-6 border-b border-white/10 py-8 md:gap-8 md:py-10 md:pr-12"
+            >
+              <span className="font-display text-sm font-light tabular-nums text-clay">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div>
+                <h3 className="font-display text-xl font-light text-bone">{rule.title}</h3>
+                <p className="mt-2.5 max-w-md text-sm leading-relaxed text-mist">{rule.body}</p>
+              </div>
             </Reveal>
           ))}
         </ol>

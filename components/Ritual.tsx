@@ -50,18 +50,21 @@ export function Ritual() {
 
           <ol className="mt-14 space-y-px border-t border-clay">
             {ROUNDS.map((round, index) => (
-              <Reveal key={round.step} delay={index * 0.08}>
-                <li className="flex gap-6 border-b border-clay py-8 md:gap-10">
-                  <span className="font-display text-sm font-light tabular-nums text-stone">
-                    {round.step}
-                  </span>
-                  <div>
-                    <h3 className="font-display text-xl font-light text-ink">{round.title}</h3>
-                    <p className="mt-2.5 max-w-md text-sm leading-relaxed text-stone">
-                      {round.body}
-                    </p>
-                  </div>
-                </li>
+              <Reveal
+                as="li"
+                key={round.step}
+                delay={index * 0.08}
+                className="flex gap-6 border-b border-clay py-8 md:gap-10"
+              >
+                <span className="font-display text-sm font-light tabular-nums text-stone">
+                  {round.step}
+                </span>
+                <div>
+                  <h3 className="font-display text-xl font-light text-ink">{round.title}</h3>
+                  <p className="mt-2.5 max-w-md text-sm leading-relaxed text-stone">
+                    {round.body}
+                  </p>
+                </div>
               </Reveal>
             ))}
           </ol>

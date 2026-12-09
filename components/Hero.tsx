@@ -46,8 +46,10 @@ export function Hero() {
           Mobile wood-fired sauna · Aotearoa New Zealand
         </motion.p>
 
+        {/* Rises without fading in: the heading is the largest paint on the page,
+            and fading it in from nothing delayed Largest Contentful Paint by ~1 s. */}
         <motion.h1
-          initial={{ opacity: 0, y: 28 }}
+          initial={{ y: 28 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, delay: 0.08, ease }}
           className="mt-5 max-w-5xl font-display text-display font-extralight text-bone md:mt-6"

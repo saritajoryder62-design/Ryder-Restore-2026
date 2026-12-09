@@ -34,7 +34,7 @@ export default async function DemoPage() {
             role="note"
             className="mt-8 inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-full border border-ember-600 px-5 py-2 text-sm text-bone"
           >
-            <span className="font-medium tracking-[0.16em] text-ember-600 uppercase">Demo</span>
+            <span className="font-medium tracking-[0.16em] text-ember-400 uppercase">Demo</span>
             <span>Names, emails and bookings here are made up.</span>
             <Link
               href="/admin/login"

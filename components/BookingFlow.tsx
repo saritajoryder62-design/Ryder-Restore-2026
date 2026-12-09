@@ -256,7 +256,7 @@ export function BookingFlow() {
                     <span
                       className={cn(
                         "text-[0.62rem] tracking-[0.14em] uppercase",
-                        active ? "text-bone/80" : "text-stone",
+                        active ? "text-bone" : "text-stone",
                       )}
                     >
                       {weekday(option.date)}
