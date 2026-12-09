@@ -72,7 +72,7 @@ async function adminRow(page: Page) {
 async function bookingSlot(page: Page) {
   await page.goto("/book");
   const form = page.locator("form").filter({ has: page.getByLabel("Full name") });
-  await form.getByRole("button", { name: DAY_LABEL, exact: true }).click();
+  await form.getByRole("button", { name: new RegExp(`^${DAY_LABEL},`) }).click();
   return form.locator("button").filter({ hasText: TIME_TEXT }).filter({ hasText: "until" });
 }
 

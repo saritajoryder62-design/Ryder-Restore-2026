@@ -99,7 +99,7 @@ test.describe("booking page", () => {
     const pay = form.getByRole("button", { name: /^Pay |Choose a session first/ });
 
     // Step 01: first day that has a session.
-    const day = form.locator("button[aria-label]:not([disabled])").first();
+    const day = form.locator("button[aria-pressed]:not([disabled])").first();
     await day.click();
     await expect(day).toHaveAttribute("aria-pressed", "true");
 
