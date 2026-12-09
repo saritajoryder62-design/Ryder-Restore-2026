@@ -238,7 +238,6 @@ export function BookingFlow() {
                   disabled={!running}
                   onClick={() => chooseDate(option.date)}
                   aria-pressed={active}
-                  aria-label={formatDate(option.date, { long: true })}
                   className={cn(
                     "flex items-center gap-4 rounded-2xl border p-4 text-left transition-colors",
                     active
@@ -247,7 +246,11 @@ export function BookingFlow() {
                     !running && "cursor-not-allowed opacity-50 hover:border-clay",
                   )}
                 >
+                  {/* The full date replaces the "WED 9" tile for screen readers, and the
+                      place and seats left stay in the name ("Fully booked" too). */}
+                  <span className="sr-only">{formatDate(option.date, { long: true })}, </span>
                   <span
+                    aria-hidden
                     className={cn(
                       "flex size-14 shrink-0 flex-col items-center justify-center rounded-xl",
                       active ? "bg-ember-700 text-bone" : "bg-bone text-ink",

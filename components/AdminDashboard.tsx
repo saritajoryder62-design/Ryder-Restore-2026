@@ -536,11 +536,13 @@ function DayCell({
   const showMonth = dayNumber === 1 || isToday;
   const month = formatDate(date).split(" ").pop();
 
+  // Days outside the 30-day window: plain text, no border, so they read as not
+  // clickable. text-stone keeps the number at 4.5:1 contrast; text-mist was 2:1.
   if (!inRange) {
     return (
       <span
         aria-hidden
-        className="aspect-square rounded-lg p-1.5 text-xs text-mist md:aspect-[4/3] md:p-3"
+        className="aspect-square rounded-lg p-1.5 text-xs text-stone md:aspect-[4/3] md:p-3"
       >
         {dayNumber}
       </span>
@@ -557,9 +559,6 @@ function DayCell({
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`${formatDate(date, { long: true })}: ${
-        sessions.length === 0 ? "no sessions" : `${booked} of ${capacity} seats booked`
-      }`}
       className={cn(
         "flex aspect-square flex-col rounded-lg border p-1.5 text-left transition-colors md:aspect-[4/3] md:p-3",
         selected
@@ -569,7 +568,14 @@ function DayCell({
             : "border-clay/60 text-stone hover:border-clay",
       )}
     >
-      <span className="flex items-baseline gap-1 text-xs md:text-sm">
+      {/* Screen readers get the full sentence; the short visual "17/48" is hidden
+          from them. Using aria-label instead would hide the visible text from
+          voice-control users, who say what they see. */}
+      <span className="sr-only">
+        {formatDate(date, { long: true })}:{" "}
+        {sessions.length === 0 ? "no sessions" : `${booked} of ${capacity} seats booked`}
+      </span>
+      <span aria-hidden className="flex items-baseline gap-1 text-xs md:text-sm">
         <span className={cn(isToday && !selected && "text-ember-700 font-medium")}>{dayNumber}</span>
         {showMonth && (
           <span className={cn("hidden text-[0.65rem] uppercase sm:inline", selected ? "text-mist" : "text-stone")}>
@@ -579,7 +585,7 @@ function DayCell({
       </span>
 
       {sessions.length > 0 && (
-        <span className="mt-auto">
+        <span aria-hidden className="mt-auto">
           <span
             className={cn(
               "block text-[0.65rem] tabular-nums md:text-xs",
@@ -771,13 +777,13 @@ function SessionRow({
                         </p>
                         <a
                           href={`mailto:${booking.email}`}
-                          className="mt-1 block truncate text-xs text-stone transition-colors hover:text-ink"
+                          className="block truncate py-1 text-xs text-stone transition-colors hover:text-ink"
                         >
                           {booking.email}
                         </a>
                         <a
                           href={`tel:${booking.phone.replace(/\s+/g, "")}`}
-                          className="mt-0.5 block text-xs text-stone transition-colors hover:text-ink"
+                          className="block py-1 text-xs text-stone transition-colors hover:text-ink"
                         >
                           {booking.phone}
                         </a>
