@@ -1,0 +1,27 @@
+# Weekly dependency updates. Minor and patch bumps arrive as one grouped pull
+# request per ecosystem; major versions come one at a time so each can be read.
+# next, react and react-dom are pinned to exact versions: update them by hand
+# and read the Next.js upgrade notes first.
+
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: next
+      - dependency-name: react
+      - dependency-name: react-dom
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
