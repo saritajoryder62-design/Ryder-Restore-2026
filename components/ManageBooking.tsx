@@ -177,7 +177,7 @@ export function ManageBooking() {
                 id="reference"
                 label="Reference"
                 value={reference}
-                placeholder="RR-00000"
+                placeholder="RR-7K2M9QX4TD"
                 onChange={setReference}
               />
               <Field

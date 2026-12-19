@@ -176,8 +176,8 @@ record(
 );
 
 // 7 ------------------------------------------------- guest self-service RPCs
-// Each one is probed with a reference that cannot exist, so a correct install
-// answers BOOKING_NOT_FOUND rather than "no such function".
+// Server only since security_4_limit_booking_lookups.sql: with the public key
+// anyone could guess references. Probed with a reference that cannot exist.
 for (const [fn, args] of [
   ["find_booking", { p_reference: "RR-00000", p_email: "nobody@example.test" }],
   ["cancel_booking", { p_reference: "RR-00000", p_email: "nobody@example.test" }],
@@ -196,11 +196,16 @@ for (const [fn, args] of [
     body: JSON.stringify(args),
   });
   const text = await response.text();
-  const wired = text.includes("BOOKING_NOT_FOUND");
+  const missing = text.includes("Could not find the function");
+  const locked = text.includes("permission denied");
   record(
-    wired ? PASS : FAIL,
-    `Function public.${fn}() callable by anon`,
-    wired ? "rejected an unknown reference, as expected" : `HTTP ${response.status} ${text.slice(0, 140)}`,
+    locked ? PASS : FAIL,
+    `${fn}() is NOT callable by anon`,
+    locked
+      ? "anon is refused, as it must be"
+      : missing
+        ? "function missing — run supabase/manage.sql"
+        : `anon reached it (HTTP ${response.status}) — run supabase/migrations/security_4_limit_booking_lookups.sql`,
   );
 }
 
@@ -363,8 +368,8 @@ if (!WANT_BOOKING) {
     record(SKIP, "Dummy hold round trip", "no open future session with a free seat");
   } else {
     const before = target.seats_taken;
-    // The same unpaid hold a guest gets on the way to Stripe, kept to a minute
-    // so the seat comes back on its own.
+    // The same unpaid hold a guest gets on the way to Stripe. Postgres sets the
+    // time, so the seat comes back on its own after 30 minutes.
     const response = await fetch(`${url}/rest/v1/rpc/hold_seats`, {
       method: "POST",
       headers: { ...headers, "Content-Type": "application/json" },
@@ -374,7 +379,6 @@ if (!WANT_BOOKING) {
         p_email: "connection-check@example.test",
         p_phone: "0270000000",
         p_seats: 1,
-        p_hold_minutes: 1,
       }),
     });
     const text = await response.text();
@@ -420,7 +424,7 @@ console.log(
 
 if (booking) {
   console.log(
-    "\nDummy hold left in public.bookings. It stops holding the seat after a minute;\n" +
+    "\nDummy hold left in public.bookings. It stops holding the seat after 30 minutes;\n" +
       "remove the row from the SQL editor with:\n" +
       `  delete from public.bookings where reference = '${booking.reference}';`,
   );
