@@ -9,14 +9,24 @@ import { supabaseConfigured } from "@/lib/supabase/env";
 
 export type AgentCaller = "cron" | "admin";
 
-// Vercel Cron sends "Authorization: Bearer <CRON_SECRET>" on every invocation //
-export function isCronRequest(request: Request) {
-  const secret = process.env.CRON_SECRET;
+// True when the request carries "Authorization: Bearer <secret>" //
+// An unset secret lets nobody in.
+function hasBearer(request: Request, secret: string | undefined) {
   if (!secret) return false;
 
   const sent = Buffer.from(request.headers.get("authorization") ?? "");
   const expected = Buffer.from(`Bearer ${secret}`);
   return sent.length === expected.length && timingSafeEqual(sent, expected);
+}
+
+// Vercel Cron sends CRON_SECRET on every invocation //
+export function isCronRequest(request: Request) {
+  return hasBearer(request, process.env.CRON_SECRET);
+}
+
+// The owner's own dashboard sends STATS_KEY. It opens /api/stats and nothing else //
+export function isStatsRequest(request: Request) {
+  return hasBearer(request, process.env.STATS_KEY);
 }
 
 // Same test as requireAdmin() in app/actions.ts: signed in and on the admins list //
