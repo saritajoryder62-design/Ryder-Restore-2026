@@ -49,6 +49,25 @@ describe("buildUserMessage", () => {
     for (const session of work.sessions) expect(message).not.toContain(`"${session.row.id}"`);
     expect(message).toContain('"E1"');
   });
+
+  it("leaves out surnames, emails, phone numbers and booking references", () => {
+    const [first, ...rest] = work.enquiries;
+    const message = buildUserMessage(
+      { ...work, enquiries: [{ ...first, message: "Ring 021 555 0199 or me@example.com about RR-12345" }, ...rest] },
+      mixed.today,
+    );
+    for (const { name, email, phone, reference } of work.sessions.flatMap((session) => session.bookings)) {
+      expect(message).not.toContain(name);
+      expect(message).not.toContain(email);
+      expect(message).not.toContain(phone);
+      expect(message).not.toContain(reference);
+    }
+    for (const enquiry of work.enquiries) {
+      expect(message).not.toContain(enquiry.customer_name);
+      expect(message).not.toContain(enquiry.customer_email);
+    }
+    expect(message).not.toMatch(/021 555 0199|me@example\.com|RR-12345/);
+  });
 });
 
 describe("withDatabaseIds", () => {

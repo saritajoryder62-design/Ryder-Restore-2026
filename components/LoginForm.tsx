@@ -4,11 +4,12 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { signIn } from "@/app/actions";
+import { adminReturnPath } from "@/lib/utils";
 
 export function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") ?? "/admin";
+  const next = adminReturnPath(params.get("next"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +33,7 @@ export function LoginForm() {
     }
 
     // Only ever bounce back inside this site.
-    router.replace(next.startsWith("/") ? next : "/admin");
+    router.replace(next);
     router.refresh();
   }
 

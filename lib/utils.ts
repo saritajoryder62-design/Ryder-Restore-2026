@@ -6,6 +6,14 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Where to go after admin sign-in. Only dashboard pages count: "//other.site"
+ * starts with a slash too, but the browser reads it as another website.
+ */
+export function adminReturnPath(next: string | null) {
+  return next && /^\/admin(?:[/?#]|$)/.test(next) ? next : "/admin";
+}
+
 /** "2026-09-08" -> "Tue 8 Sep" (parsed as a plain date, no timezone drift). */
 export function formatDate(iso: string, opts?: { long?: boolean }) {
   const [y, m, d] = iso.split("-").map(Number);

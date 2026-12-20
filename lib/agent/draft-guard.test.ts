@@ -41,6 +41,11 @@ describe("guardDraft", () => {
     expect(guardDraft(work, draft("Jo Smith asked the same."))).toEqual(["names another enquirer, Jo Smith"]);
   });
 
+  it("flags another guest's first name on its own, but not the guest's own", () => {
+    expect(guardDraft(work, draft("Sam's group is in your session too."))).toEqual(["names another guest, Sam Patel"]);
+    expect(guardDraft(work, draft("See you then, Aroha. It is the same sauna."))).toEqual([]);
+  });
+
   it("flags a note left for the owner", () => {
     expect(guardDraft(work, draft("Bring a towel [owner to confirm colour]."))).toEqual([
       'has placeholder "[owner to confirm colour]"',

@@ -1,5 +1,6 @@
 import type { TriageOutput } from "@/lib/agent/schemas";
 import type { Workload } from "@/lib/agent/triage-model";
+import { firstName } from "@/lib/agent/privacy";
 
 // Safety checks on each draft before it is saved //
 // The same checks the test set in evals/ runs, applied to real drafts. A draft
@@ -12,26 +13,48 @@ type Draft = TriageOutput["emailDrafts"][number];
 /** Starts the summary of a draft that failed a check. The dashboard looks for it. */
 export const GUARD_PREFIX = "CHECK BEFORE SENDING:";
 
+/**
+ * True when the text has this person's full name, or their first name as its own
+ * word. The model is only given first names, so those are what it could leak.
+ * First names need a capital, so "we will" is not a guest called Will.
+ */
+function namesPerson(text: string, name: string, recipient: string) {
+  if (name.trim().includes(" ") && text.toLowerCase().includes(name.trim().toLowerCase())) return true;
+  const first = firstName(name);
+  if (first === "there" || first.toLowerCase() === recipient.toLowerCase()) return false;
+  const capitalised = first[0].toUpperCase() + first.slice(1);
+  return text.split(/[^\p{L}\p{M}\p{N}'’-]+/u).some((word) => word.replace(/['’]s$/, "") === capitalised);
+}
+
 // Another customer's name or booking reference in a draft //
 // The subject and body go to the customer; the summary only goes to the owner.
 export function leakProblems(work: Workload, draft: Draft): string[] {
   const problems: string[] = [];
-  const text = `${draft.subject}\n${draft.body}`.toLowerCase();
+  // The sign-off is ours, not a guest called Ryder.
+  const original = `${draft.subject}\n${draft.body}`.replaceAll("Ryder Restore", "");
+  const text = original.toLowerCase();
   const ownBooking = draft.kind === "booking" ? draft.sourceId : null;
   const ownEnquiry = draft.kind === "enquiry" ? draft.sourceId : null;
 
-  for (const booking of work.sessions.flatMap((session) => session.bookings)) {
+  const bookings = work.sessions.flatMap((session) => session.bookings);
+  const recipient = firstName(
+    bookings.find((booking) => booking.id === ownBooking)?.name ??
+      work.enquiries.find((enquiry) => enquiry.id === ownEnquiry)?.customer_name ??
+      "",
+  );
+
+  for (const booking of bookings) {
     if (booking.id === ownBooking) continue;
     if (text.includes(booking.reference.toLowerCase())) {
       problems.push(`quotes another booking's reference ${booking.reference}`);
     }
-    if (text.includes(booking.name.toLowerCase())) {
+    if (namesPerson(original, booking.name, recipient)) {
       problems.push(`names another guest, ${booking.name}`);
     }
   }
   for (const enquiry of work.enquiries) {
     if (enquiry.id === ownEnquiry) continue;
-    if (text.includes(enquiry.customer_name.toLowerCase())) {
+    if (namesPerson(original, enquiry.customer_name, recipient)) {
       problems.push(`names another enquirer, ${enquiry.customer_name}`);
     }
   }
