@@ -22,7 +22,7 @@ Built with Next.js 16 (App Router), Supabase (Postgres, Auth, row-level security
 
 ## What it does
 
-- **Guests** pick a location, a day and an hour, pay with Stripe Checkout, and get a confirmation email. They can move or cancel their own booking with their reference and email, or by signing in with an emailed link.
+- **Guests** pick a location, a day and an hour, pay with Stripe Checkout, and get a confirmation email. They can move or cancel their own booking with their reference and email. Guests have no accounts.
 - **The owner** runs the roster from `/admin`: opens and closes sessions, books walk-ins, moves and refunds bookings, and sees site visits.
 - **The AI assistant** runs once a day. It reads the next 72 hours of bookings and any new customer enquiries, then writes prep tasks for each session (firewood, water, towing, route) and a draft email for each guest and enquiry. The owner reads, edits and approves each draft on the dashboard. Nothing is sent until they press **Approve & Send**.
 
@@ -119,12 +119,15 @@ Run it locally with `npm run eval`. Useful flags: `--only <case>`, `--model <id>
    3. `supabase/manage.sql`
    4. `supabase/payments.sql`
    5. `supabase/admins.sql` (run it while your own account is the only one, because every existing account becomes an admin)
-   6. `supabase/clients.sql`
-   7. `supabase/admin-panel.sql`
-   8. `supabase/migrations/agent_pipeline.sql`
-   9. `supabase/migrations/booking_cutoff.sql`
-   10. `supabase/migrations/page_views.sql`
-   11. `supabase/migrations/agent_audit.sql`
+   6. `supabase/admin-panel.sql`
+   7. `supabase/migrations/agent_pipeline.sql`
+   8. `supabase/migrations/booking_cutoff.sql`
+   9. `supabase/migrations/page_views.sql`
+   10. `supabase/migrations/agent_audit.sql`
+   11. `supabase/migrations/security_1_rate_limits_table.sql`
+   12. `supabase/migrations/security_2_rate_limit_functions.sql`
+   13. `supabase/migrations/security_3_holds_and_references.sql`
+   14. `supabase/migrations/security_4_limit_booking_lookups.sql`
 
    `supabase/setup.sql` combines steps 1 and 2 for a new project. Never re-run `schema.sql` or `setup.sql` on a live project: their policies predate `admins.sql`.
 4. Run `npm run dev` and open <http://localhost:3003>.

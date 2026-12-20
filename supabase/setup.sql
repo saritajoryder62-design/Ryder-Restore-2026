@@ -3,7 +3,7 @@
 -- Then run supabase/manage.sql as a SEPARATE script.
 -- For a new project only. Never re-run this on the live project: its policies
 -- predate admins.sql and would let any signed-in guest read every booking. If
--- it does get re-run, run admins.sql, clients.sql and admin-panel.sql after.
+-- it does get re-run, run admins.sql and admin-panel.sql after.
 
 -- Ryder Restore — schema.
 -- Run once in the Supabase SQL editor, then run seed.sql.

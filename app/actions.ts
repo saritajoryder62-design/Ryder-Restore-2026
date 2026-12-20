@@ -18,10 +18,9 @@ import {
   type Session,
 } from "@/lib/data";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
-import { HOLD_MINUTES, siteUrl, stripeConfigured } from "@/lib/stripe/client";
+import { HOLD_MINUTES, stripeConfigured } from "@/lib/stripe/client";
 import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
-import { sendMail } from "@/lib/email/mailer";
-import { signInEmail } from "@/lib/email/templates";
+import { bookingLookupAllowed } from "@/lib/rate-limit";
 import { createCheckoutSession, refundBookingPayment } from "@/lib/stripe/payments";
 import { formatDate, formatTime, nzToday, slotPhase } from "@/lib/utils";
 import {
@@ -57,9 +56,13 @@ function toBooking(row: BookingRow): Booking {
   };
 }
 
-/** The RPCs return a single row; PostgREST sometimes wraps it in an array. */
+/**
+ * The RPCs return a single row; PostgREST sometimes wraps it in an array. "No
+ * such booking" comes back as a row of nulls, which counts as no row here.
+ */
 function firstRow(data: unknown): BookingRow | null {
-  return (Array.isArray(data) ? data[0] : data) as BookingRow | null;
+  const row = (Array.isArray(data) ? data[0] : data) as BookingRow | null;
+  return row?.id ? row : null;
 }
 
 /** Turn the exceptions raised by book_seats() into something a guest can read. */
@@ -152,6 +155,7 @@ export async function startCheckout(input: {
     p_email: email,
     p_phone: phone,
     p_seats: seats,
+    // Postgres sets the hold time itself and ignores this; kept for the signature.
     p_hold_minutes: HOLD_MINUTES,
   });
 
@@ -263,10 +267,16 @@ export async function bookSeats(input: {
 
 // ------------------------------------------------------- guest self-service
 // A reference plus the email it was booked with is the only key a guest holds.
-// Both are checked inside the security-definer functions, not here.
+// Both are checked inside the security-definer functions, not here. Those
+// functions answer only the service role key, so the public key cannot be used
+// to guess references around the limits below.
+
+const MANAGE_OFF = "Booking management is not switched on yet.";
+const TOO_MANY_TRIES = "Too many tries. Wait an hour, then try again, or contact us.";
 
 /** Shared wording for the manage-booking functions. */
 function manageError(message: string) {
+  if (message.includes("TOO_MANY_TRIES")) return TOO_MANY_TRIES;
   if (message.includes("BOOKING_NOT_FOUND")) {
     return "No booking matches that reference and email.";
   }
@@ -298,9 +308,10 @@ export async function findBooking(
   const input = credentials(reference, email);
   if (!input.reference) return { ok: false, error: "Enter your booking reference." };
   if (!EMAIL_RE.test(input.email)) return { ok: false, error: "Enter the email you booked with." };
+  if (!adminConfigured()) return { ok: false, error: MANAGE_OFF };
+  if (!(await bookingLookupAllowed())) return { ok: false, error: TOO_MANY_TRIES };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("find_booking", {
+  const { data, error } = await createAdminClient().rpc("find_booking", {
     p_reference: input.reference,
     p_email: input.email,
   });
@@ -323,9 +334,10 @@ export async function cancelBooking(
   const input = credentials(reference, email);
   if (!input.reference) return { ok: false, error: "Enter your booking reference." };
   if (!EMAIL_RE.test(input.email)) return { ok: false, error: "Enter the email you booked with." };
+  if (!adminConfigured()) return { ok: false, error: MANAGE_OFF };
+  if (!(await bookingLookupAllowed())) return { ok: false, error: TOO_MANY_TRIES };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("cancel_booking", {
+  const { data, error } = await createAdminClient().rpc("cancel_booking", {
     p_reference: input.reference,
     p_email: input.email,
   });
@@ -336,7 +348,7 @@ export async function cancelBooking(
   }
 
   const row = firstRow(data);
-  if (!row) return { ok: false, error: "We could not cancel that booking. Try again in a moment." };
+  if (!row) return { ok: false, error: "No booking matches that reference and email." };
 
   const booking = toBooking(row);
 
@@ -405,7 +417,7 @@ export async function rescheduleBooking(
   const tooLate = await cutoffError(supabase, newSessionId);
   if (tooLate) return { ok: false, error: tooLate };
 
-  const { data, error } = await supabase.rpc("reschedule_booking", {
+  const { data, error } = await createAdminClient().rpc("reschedule_booking", {
     p_reference: input.reference,
     p_email: input.email,
     p_new_session_id: newSessionId,
@@ -417,7 +429,7 @@ export async function rescheduleBooking(
   }
 
   const row = firstRow(data);
-  if (!row) return { ok: false, error: "We could not move that booking. Try again in a moment." };
+  if (!row) return { ok: false, error: "No booking matches that reference and email." };
 
   const booking = toBooking(row);
   // Sent after the response, as for cancellations.
@@ -431,8 +443,8 @@ export async function rescheduleBooking(
 }
 
 /**
- * Admin-only below. Guests can sign in too now, so being signed in is not
- * enough: the account must be on the admins list. This matters most for
+ * Admin-only below. Some guests still have accounts from when they could
+ * sign in, so the account must also be on the admins list. This matters most for
  * refunds, which move money with the service role key and so get no help
  * from RLS.
  */
@@ -460,6 +472,17 @@ async function activeBooking(
 }
 
 /**
+ * For admin changes, after requireAdmin(). Forgets any wrong guesses at the
+ * guest's email first, so a stranger's tries cannot block the owner.
+ */
+async function adminBookingClient(email: string) {
+  const admin = createAdminClient();
+  const { error } = await admin.rpc("clear_booking_tries", { p_email: email });
+  if (error) console.warn("clear_booking_tries failed:", error.message);
+  return admin;
+}
+
+/**
  * Cancels from the dashboard. Unlike a guest cancelling, there is no 24-hour
  * rule: the admin says whether the money goes back. Reuses the guest's
  * cancel_booking() with the booking's own reference and email, so both paths
@@ -471,6 +494,7 @@ export async function cancelBookingAsAdmin(
 ): Promise<ActionResult<null>> {
   const supabase = await requireAdmin();
   if (!supabase) return { ok: false, error: "Sign in to change bookings." };
+  if (!adminConfigured()) return { ok: false, error: MANAGE_OFF };
 
   const found = await activeBooking(supabase, bookingId);
   if (!found.ok) return found;
@@ -492,7 +516,8 @@ export async function cancelBookingAsAdmin(
   }
 
   if (!refunded) {
-    const { error } = await supabase.rpc("cancel_booking", {
+    const admin = await adminBookingClient(row.email);
+    const { error } = await admin.rpc("cancel_booking", {
       p_reference: row.reference,
       p_email: row.email,
     });
@@ -518,13 +543,15 @@ export async function moveBookingAsAdmin(
 ): Promise<ActionResult<null>> {
   const supabase = await requireAdmin();
   if (!supabase) return { ok: false, error: "Sign in to change bookings." };
+  if (!adminConfigured()) return { ok: false, error: MANAGE_OFF };
   if (!newSessionId) return { ok: false, error: "Pick the session to move them to." };
 
   const found = await activeBooking(supabase, bookingId);
   if (!found.ok) return found;
   const row = found.data;
 
-  const { data, error } = await supabase.rpc("reschedule_booking", {
+  const admin = await adminBookingClient(row.email);
+  const { data, error } = await admin.rpc("reschedule_booking", {
     p_reference: row.reference,
     p_email: row.email,
     p_new_session_id: newSessionId,
@@ -708,56 +735,5 @@ export async function signOut(): Promise<ActionResult<null>> {
   const supabase = await createClient();
   await supabase.auth.signOut();
   revalidatePath("/admin");
-  revalidatePath("/account");
   return { ok: true, data: null };
-}
-
-// ------------------------------------------------------------ guest sign-in
-// Guests sign in with a link emailed through our own mailer, not Supabase's,
-// so it works with sign-ups switched off and arrives from the same address as
-// their booking emails. A link is only sent to an address that has booked, and
-// the reply is the same either way, so the form never reveals who is a guest.
-
-/** Same wording whether or not a link went out. */
-const LINK_SENT = "If that email has a booking with us, a sign-in link is on its way.";
-
-export async function requestSignInLink(rawEmail: string): Promise<ActionResult<string>> {
-  const email = rawEmail?.trim().toLowerCase() ?? "";
-  if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter the email you booked with." };
-  if (!adminConfigured()) return { ok: false, error: "Sign-in is not switched on yet." };
-
-  const admin = createAdminClient();
-
-  const { count, error: countError } = await admin
-    .from("bookings")
-    .select("id", { count: "exact", head: true })
-    .eq("email", email);
-
-  if (countError) {
-    console.error("sign-in booking lookup failed:", countError.message);
-    return { ok: false, error: "We could not send a link just now. Try again in a moment." };
-  }
-  if (!count) return { ok: true, data: LINK_SENT };
-
-  // Accounts are made on first sign-in. The admin API ignores the sign-up
-  // switch, and an "already exists" error just means they have signed in before.
-  await admin.auth.admin.createUser({ email, email_confirm: true });
-
-  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
-  if (error || !data.properties?.hashed_token) {
-    console.error("generateLink failed:", error?.message);
-    return { ok: false, error: "We could not send a link just now. Try again in a moment." };
-  }
-
-  const params = new URLSearchParams({ token_hash: data.properties.hashed_token, next: "/account" });
-  const link = `${siteUrl()}/auth/confirm?${params.toString()}`;
-
-  const sent = await sendMail({ to: email, ...signInEmail(link) });
-  if (!sent.ok) {
-    console.error("sign-in email failed:", sent.error);
-    // Lets the flow be tested locally while the mailer is down. Never in production.
-    if (process.env.NODE_ENV !== "production") console.log("[dev] sign-in link:", link);
-  }
-
-  return { ok: true, data: LINK_SENT };
 }

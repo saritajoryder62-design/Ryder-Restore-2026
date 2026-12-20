@@ -46,16 +46,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(redirect);
   }
 
-  // Guests have accounts too, so signed in is not the same as admin. Only ask
+  // Some guests have old accounts, so signed in is not the same as admin. Only ask
   // the database when it matters: on the admin pages, with someone signed in.
   const isAdmin =
     pathname.startsWith("/admin") && user
       ? (await supabase.rpc("is_admin")).data === true
       : false;
 
-  // Signed in, but not on the admins list — usually a guest's Google account.
-  // The sign-in page says whose account this is and how to switch, where a
-  // quiet bounce to /account made the dashboard look like it had vanished.
+  // Signed in, but not on the admins list — a guest's account from
+  // when guests could sign in.
+  // The sign-in page says whose account this is and how to switch.
   if (pathname.startsWith("/admin") && !isLogin && user && !isAdmin) {
     const redirect = request.nextUrl.clone();
     redirect.pathname = "/admin/login";

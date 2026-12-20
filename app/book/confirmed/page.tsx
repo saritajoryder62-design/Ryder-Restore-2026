@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { ARRIVAL_NOTES, PRICE_PER_SEAT } from "@/lib/data";
 import { createClient } from "@/lib/supabase/server";
+import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
+import { bookingLookupAllowed } from "@/lib/rate-limit";
 import { confirmAndNotify } from "@/lib/stripe/payments";
 import { stripeConfigured } from "@/lib/stripe/client";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
@@ -38,12 +40,15 @@ export default async function ConfirmedPage({
   }
 
   const supabase = await createClient();
-  const { data } = await supabase.rpc("find_booking", {
-    p_reference: reference,
-    p_email: email,
-  });
+  // Only the service role key may call find_booking(), and it counts wrong tries.
+  const { data } =
+    reference && email && adminConfigured() && (await bookingLookupAllowed())
+      ? await createAdminClient().rpc("find_booking", { p_reference: reference, p_email: email })
+      : { data: null };
 
-  const row = (Array.isArray(data) ? data[0] : data) as BookingRow | null;
+  // "No such booking" comes back as a row of nulls.
+  const found = (Array.isArray(data) ? data[0] : data) as BookingRow | null;
+  const row = found?.id ? found : null;
 
   const { data: sessionData } = row
     ? await supabase.from("sessions").select("*").eq("id", row.session_id).single()

@@ -15,20 +15,18 @@ const LINKS = [
   { href: "/#themes", label: "Sessions" },
   { href: "/#expect", label: "What to Expect" },
   { href: "/#gallery", label: "Gallery" },
-  { href: "/account", label: "My bookings" },
+  { href: "/manage", label: "Manage booking" },
 ];
 
-const DARK_HEADER_ROUTES = ["/", "/book", "/admin", "/admin/login", "/account"];
+const DARK_HEADER_ROUTES = ["/", "/book", "/admin", "/admin/login"];
 
 export function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  // undefined = still checking, null = signed out.
-  const [signedInAs, setSignedInAs] = useState<string | null | undefined>(
-    supabaseConfigured() ? undefined : null,
-  );
+  // Only the admin signs in. Anyone still signed in can always sign out.
+  const [signedInAs, setSignedInAs] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
@@ -54,14 +52,6 @@ export function Navbar() {
   }, []);
 
   const links = isAdmin ? [...LINKS, { href: "/admin", label: "Admin" }] : LINKS;
-
-  async function signInWithGoogle() {
-    const { error } = await createClient().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: `${window.location.origin}/auth/callback?next=/account` },
-    });
-    if (error) router.push("/account?link=google");
-  }
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -144,7 +134,7 @@ export function Navbar() {
               {link.label}
             </Link>
           ))}
-          {signedInAs ? (
+          {signedInAs && (
             <button
               type="button"
               onClick={signOut}
@@ -157,19 +147,6 @@ export function Navbar() {
               <LogOut className="size-4" strokeWidth={1.5} aria-hidden />
               Sign out
             </button>
-          ) : (
-            signedInAs === null && (
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                className={cn(
-                  "text-sm transition-colors",
-                  overHero ? "text-bone/80 hover:text-bone" : "text-stone hover:text-ink",
-                )}
-              >
-                Sign in with Google
-              </button>
-            )
           )}
           <Link
             href="/book#booking"
@@ -260,7 +237,7 @@ export function Navbar() {
                 ))}
               </div>
 
-              {signedInAs ? (
+              {signedInAs && (
                 <button
                   type="button"
                   onClick={signOut}
@@ -268,16 +245,6 @@ export function Navbar() {
                 >
                   Sign out ({signedInAs})
                 </button>
-              ) : (
-                signedInAs === null && (
-                  <button
-                    type="button"
-                    onClick={signInWithGoogle}
-                    className="mt-8 rounded-full border border-white/25 px-6 py-4 text-center text-sm font-medium text-bone transition-colors hover:border-bone"
-                  >
-                    Sign in with Google
-                  </button>
-                )
               )}
 
               <Link

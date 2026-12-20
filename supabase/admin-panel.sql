@@ -1,5 +1,5 @@
 -- Ryder Restore — admin panel. Run once in the Supabase SQL editor, after
--- admins.sql and clients.sql. Safe to re-run.
+-- admins.sql. Safe to re-run.
 
 -- book_seats() confirms seats without taking a payment. Guests now book
 -- through hold_seats() and Stripe (payments.sql), so only the server may call

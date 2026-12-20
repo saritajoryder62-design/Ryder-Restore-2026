@@ -136,9 +136,11 @@ test.describe("guest pages", () => {
     await expect(page.getByRole("alert")).toBeVisible();
   });
 
-  test("My bookings shows the sign-in form", async ({ page }) => {
+  test("guests cannot sign in, and the old My bookings page goes to manage booking", async ({ page }) => {
     await page.goto("/account");
-    await expect(page.getByRole("form", { name: "Sign in to see your bookings" })).toBeVisible();
+    await expect(page).toHaveURL(/\/manage$/);
+    await expect(page.getByLabel("Reference")).toBeVisible();
+    await expect(page.getByText(/google|my bookings/i)).toHaveCount(0);
   });
 });
 

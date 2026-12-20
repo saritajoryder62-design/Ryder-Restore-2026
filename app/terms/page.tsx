@@ -78,8 +78,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           You can move or cancel your booking yourself on the{" "}
-          <Link href="/manage">manage booking</Link> page, using your booking reference and email,
-          or by signing in to <Link href="/account">my bookings</Link>.
+          <Link href="/manage">manage booking</Link> page, using your booking reference and email.
         </p>
         <ul>
           <li>
@@ -185,12 +184,12 @@ const SECTIONS: LegalSection[] = [
   },
   {
     id: "website",
-    title: "Your account and this website",
+    title: "Using this website",
     body: (
       <ul>
         <li>
-          You can sign in with Google or with a link sent to your email. Keep your email account
-          secure, because anyone with access to it can see and change your bookings.
+          You do not need an account. Keep your confirmation email private, because anyone with
+          your booking reference and email address can see and change your booking.
         </li>
         <li>
           Do not misuse the website, for example by trying to see other people&rsquo;s bookings,
@@ -268,7 +267,7 @@ export default function TermsPage() {
       title="The fine print,"
       titleTail="kept short."
       lede="How booking, payment, changes and refunds work, and what we ask of everyone on the bench."
-      updated="2026-10-24"
+      updated="2026-12-20"
       summary={SUMMARY}
       sections={SECTIONS}
     />

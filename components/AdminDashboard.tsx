@@ -1083,7 +1083,8 @@ const PAGE_NAMES: Record<string, string> = {
   "/book": "Book a session",
   "/book/confirmed": "Booking confirmed",
   "/manage": "Manage booking",
-  "/account": "My bookings",
+  // Removed, but older views are still in the 30-day counts.
+  "/account": "My bookings (removed)",
   "/privacy": "Privacy",
   "/terms": "Terms",
 };

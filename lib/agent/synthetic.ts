@@ -3,7 +3,7 @@ import { createClient as createSupabaseClient, type SupabaseClient } from "@supa
 import { createAdminClient } from "@/lib/supabase/admin";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { mailerConfigured, ownerEmail, sendMail } from "@/lib/email/mailer";
-import { getStripe, siteUrl, stripeConfigured } from "@/lib/stripe/client";
+import { getStripe, HOLD_MINUTES, siteUrl, stripeConfigured } from "@/lib/stripe/client";
 import { createCheckoutSession, toBooking } from "@/lib/stripe/payments";
 import type { AvailabilityRow, BookingRow } from "@/lib/supabase/types";
 import { addDays, nzToday } from "@/lib/utils";
@@ -123,8 +123,6 @@ const STALE_SYNTHETIC_HOURS = 20;
 /** Prefer the session nearest to this far ahead. */
 const TARGET_HOURS_AHEAD = 48;
 const PREFERRED_LOCATION = "hamurana";
-/** How long the hold would last if the release step never ran. */
-const HOLD_MINUTES = 1;
 /** Old synthetic rows are deleted so they never pile up or use up references. */
 const KEEP_SYNTHETIC_DAYS = 7;
 const KEEP_HEALTH_CHECK_DAYS = 60;
@@ -322,7 +320,7 @@ async function checkBookingJourney(admin: Admin): Promise<HealthCheckItem[]> {
     : item(
         BOOKING,
         "fail",
-        `Held ${booking.reference} on ${chosen.session_id} but the seat did not come back (${seatsAfter ?? "?"} left, was ${seatsBefore}). It lapses within ${HOLD_MINUTES} minute.`,
+        `Held ${booking.reference} on ${chosen.session_id} but the seat did not come back (${seatsAfter ?? "?"} left, was ${seatsBefore}). It lapses within ${HOLD_MINUTES} minutes.`,
       );
 
   const syncItem = syncDuring
