@@ -8,7 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
  */
 
 /** The visitor's address. Vercel sets these headers itself, so they cannot be faked there. */
-export async function clientIp() {
+async function clientIp() {
   const list = await headers();
   return (
     list.get("x-real-ip")?.trim() ||
@@ -18,7 +18,7 @@ export async function clientIp() {
 }
 
 /** Counts one try. False means over the limit; null means the count could not be made. */
-export async function withinLimit(
+async function withinLimit(
   key: string,
   limit: number,
   windowSeconds: number,

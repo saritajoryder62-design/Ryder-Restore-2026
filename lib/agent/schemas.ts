@@ -59,7 +59,6 @@ export const PUBLIC_PATHS = [
   "/book",
   "/book/confirmed",
   "/manage",
-  "/account",
   "/privacy",
   "/terms",
 ] as const;

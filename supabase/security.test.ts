@@ -208,17 +208,15 @@ describe("after all four files", () => {
     expect(left.rows).toHaveLength(1);
   });
 
-  it("shows a signed-in guest their own bookings only once clients.sql has run", async () => {
-    await db.exec(`insert into public.bookings (session_id, name, email, phone, seats, reference)
-      values ('s1', 'Other Guest', 'other@example.com', '0211234567', 1, 'RR-54321')`);
-    await db.query("select set_config('request.jwt.claims', $1, false)", [
-      JSON.stringify({ sub: "00000000-0000-0000-0000-000000000001", email: EMAIL }),
-    ]);
-    const mine = () => as<{ email: string }>("authenticated", "select email from public.bookings");
+  it("shows bookings to an admin, and none to someone with an old guest account", async () => {
+    const id = "00000000-0000-0000-0000-000000000001";
+    await db.query("insert into auth.users (id) values ($1) on conflict do nothing", [id]);
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: id, email: EMAIL })]);
+    const visible = () => as("authenticated", "select email from public.bookings");
 
-    expect(await mine()).toEqual([]);
-    await db.exec(read("clients.sql"));
-    expect(await mine()).toEqual([{ email: EMAIL }, { email: EMAIL }]);
-    await db.exec("reset request.jwt.claims");
+    expect(await visible()).toEqual([]);
+    await db.query("insert into public.admins (user_id) values ($1)", [id]);
+    expect(await visible()).toHaveLength(2);
+    await db.exec("delete from public.admins; reset request.jwt.claims");
   });
 });

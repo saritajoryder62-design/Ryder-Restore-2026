@@ -13,3 +13,7 @@ it("sends the security headers on every path", async () => {
   });
   expect(sent["Permissions-Policy"]).toContain("camera=()");
 });
+
+it("sends the old guest account page to manage booking", async () => {
+  expect(await nextConfig.redirects!()).toEqual([{ source: "/account", destination: "/manage", permanent: false }]);
+});

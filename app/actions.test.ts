@@ -3,20 +3,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Reply = { data: unknown; error: { message: string } | null };
 const state = vi.hoisted(() => ({
   headers: new Headers(),
-  bookings: 1,
   isAdmin: false,
   limited: new Set<string>(),
-  limitError: false,
   replies: {} as Record<string, unknown>,
   adminCalls: [] as { fn: string; args: Record<string, unknown> }[],
   publicCalls: [] as string[],
 }));
-const sendMail = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/headers", () => ({ headers: async () => state.headers }));
-vi.mock("@/lib/email/mailer", () => ({ sendMail, mailerConfigured: () => true, ownerEmail: () => null }));
+vi.mock("@/lib/email/mailer", () => ({ sendMail: vi.fn(), mailerConfigured: () => true, ownerEmail: () => null }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: state.isAdmin ? { id: "u1" } : null } }) },
@@ -40,69 +37,25 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: async (fn: string, args: Record<string, unknown>): Promise<Reply> => {
       state.adminCalls.push({ fn, args });
       if (fn !== "take_rate_limit") return { data: state.replies[fn] ?? null, error: null };
-      if (state.limitError) return { data: null, error: { message: "down" } };
       return { data: !state.limited.has(String(args.p_key)), error: null };
-    },
-    from: () => ({ select: () => ({ eq: async () => ({ count: state.bookings, error: null }) }) }),
-    auth: {
-      admin: {
-        createUser: async () => ({}),
-        generateLink: async () => ({ data: { properties: { hashed_token: "token" } }, error: null }),
-      },
     },
   }),
 }));
 
-import { cancelBooking, cancelBookingAsAdmin, findBooking, requestSignInLink } from "@/app/actions";
+import { cancelBooking, cancelBookingAsAdmin, findBooking } from "@/app/actions";
 
 const ROW = {
   id: "b1", session_id: "s1", name: "Test Guest", email: "guest@example.com", phone: "0211234567",
   seats: 1, status: "confirmed", reference: "RR-12345",
 };
 const EMPTY_ROW = Object.fromEntries(Object.keys(ROW).map((key) => [key, null]));
-const limits = () =>
-  state.adminCalls.filter((call) => call.fn === "take_rate_limit").map((call) => call.args.p_key);
 
 beforeEach(() => {
   Object.assign(state, {
     headers: new Headers({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }),
-    bookings: 1, isAdmin: false, limited: new Set(), limitError: false, replies: {}, adminCalls: [], publicCalls: [],
+    isAdmin: false, limited: new Set(), replies: {}, adminCalls: [], publicCalls: [],
   });
-  sendMail.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => {});
-});
-
-describe("requestSignInLink", () => {
-  it("counts the IP and the tidied email, then sends the link", async () => {
-    expect((await requestSignInLink(" Guest@Example.com ")).ok).toBe(true);
-    expect(limits()).toEqual(["signin:ip:203.0.113.9", "signin:email:guest@example.com"]);
-    expect(sendMail).toHaveBeenCalledTimes(1);
-  });
-
-  it("gives the same reply, but sends nothing, when either limit is reached", async () => {
-    const normal = await requestSignInLink("guest@example.com");
-    sendMail.mockClear();
-    for (const key of ["signin:ip:203.0.113.9", "signin:email:guest@example.com"]) {
-      state.limited = new Set([key]);
-      expect(await requestSignInLink("guest@example.com")).toEqual(normal);
-    }
-    expect(sendMail).not.toHaveBeenCalled();
-  });
-
-  it("counts an email with no booking, and gives the same reply", async () => {
-    const normal = await requestSignInLink("guest@example.com");
-    state.bookings = 0;
-    state.adminCalls = [];
-    expect(await requestSignInLink("stranger@example.com")).toEqual(normal);
-    expect(limits()).toContain("signin:email:stranger@example.com");
-    expect(sendMail).toHaveBeenCalledTimes(1);
-  });
-
-  it("sends nothing when the count cannot be made", async () => {
-    state.limitError = true;
-    expect((await requestSignInLink("guest@example.com")).ok).toBe(false);
-    expect(sendMail).not.toHaveBeenCalled();
-  });
 });
 
 describe("guest booking lookups", () => {

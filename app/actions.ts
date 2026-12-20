@@ -18,11 +18,9 @@ import {
   type Session,
 } from "@/lib/data";
 import type { BookingRow, LocationRow, SessionRow } from "@/lib/supabase/types";
-import { HOLD_MINUTES, siteUrl, stripeConfigured } from "@/lib/stripe/client";
+import { HOLD_MINUTES, stripeConfigured } from "@/lib/stripe/client";
 import { adminConfigured, createAdminClient } from "@/lib/supabase/admin";
-import { bookingLookupAllowed, clientIp, withinLimit } from "@/lib/rate-limit";
-import { sendMail } from "@/lib/email/mailer";
-import { signInEmail } from "@/lib/email/templates";
+import { bookingLookupAllowed } from "@/lib/rate-limit";
 import { createCheckoutSession, refundBookingPayment } from "@/lib/stripe/payments";
 import { formatDate, formatTime, nzToday, slotPhase } from "@/lib/utils";
 import {
@@ -445,8 +443,8 @@ export async function rescheduleBooking(
 }
 
 /**
- * Admin-only below. Guests can sign in too now, so being signed in is not
- * enough: the account must be on the admins list. This matters most for
+ * Admin-only below. Some guests still have accounts from when they could
+ * sign in, so the account must also be on the admins list. This matters most for
  * refunds, which move money with the service role key and so get no help
  * from RLS.
  */
@@ -737,74 +735,5 @@ export async function signOut(): Promise<ActionResult<null>> {
   const supabase = await createClient();
   await supabase.auth.signOut();
   revalidatePath("/admin");
-  revalidatePath("/account");
   return { ok: true, data: null };
-}
-
-// ------------------------------------------------------------ guest sign-in
-// Guests sign in with a link emailed through our own mailer, not Supabase's,
-// so it works with sign-ups switched off and arrives from the same address as
-// their booking emails. A link is only sent to an address that has booked, and
-// the reply is the same either way, so the form never reveals who is a guest.
-
-/** Same wording whether or not a link went out. */
-const LINK_SENT = "If that email has a booking with us, a sign-in link is on its way.";
-const LINK_FAILED = "We could not send a link just now. Try again in a moment.";
-
-/** Sign-in links allowed in each window, per email address and per IP address. */
-const LINK_WINDOW_SECONDS = 15 * 60;
-const LINKS_PER_EMAIL = 3;
-const LINKS_PER_IP = 10;
-
-export async function requestSignInLink(rawEmail: string): Promise<ActionResult<string>> {
-  const email = rawEmail?.trim().toLowerCase() ?? "";
-  if (!EMAIL_RE.test(email)) return { ok: false, error: "Enter the email you booked with." };
-  if (!adminConfigured()) return { ok: false, error: "Sign-in is not switched on yet." };
-
-  // Counted for every address, booked or not, and a blocked request gets the
-  // usual reply, so neither the limit nor the wording reveals who is a guest.
-  for (const [key, limit] of [
-    [`signin:ip:${await clientIp()}`, LINKS_PER_IP],
-    [`signin:email:${email}`, LINKS_PER_EMAIL],
-  ] as const) {
-    const allowed = await withinLimit(key, limit, LINK_WINDOW_SECONDS);
-    // Not counted means not limited, so no link goes out.
-    if (allowed === null) return { ok: false, error: LINK_FAILED };
-    if (!allowed) return { ok: true, data: LINK_SENT };
-  }
-
-  const admin = createAdminClient();
-
-  const { count, error: countError } = await admin
-    .from("bookings")
-    .select("id", { count: "exact", head: true })
-    .eq("email", email);
-
-  if (countError) {
-    console.error("sign-in booking lookup failed:", countError.message);
-    return { ok: false, error: LINK_FAILED };
-  }
-  if (!count) return { ok: true, data: LINK_SENT };
-
-  // Accounts are made on first sign-in. The admin API ignores the sign-up
-  // switch, and an "already exists" error just means they have signed in before.
-  await admin.auth.admin.createUser({ email, email_confirm: true });
-
-  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
-  if (error || !data.properties?.hashed_token) {
-    console.error("generateLink failed:", error?.message);
-    return { ok: false, error: LINK_FAILED };
-  }
-
-  const params = new URLSearchParams({ token_hash: data.properties.hashed_token, next: "/account" });
-  const link = `${siteUrl()}/auth/confirm?${params.toString()}`;
-
-  const sent = await sendMail({ to: email, ...signInEmail(link) });
-  if (!sent.ok) {
-    console.error("sign-in email failed:", sent.error);
-    // Lets the flow be tested locally while the mailer is down. Never in production.
-    if (process.env.NODE_ENV !== "production") console.log("[dev] sign-in link:", link);
-  }
-
-  return { ok: true, data: LINK_SENT };
 }

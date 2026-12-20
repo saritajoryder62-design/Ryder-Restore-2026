@@ -133,8 +133,7 @@ export async function getRoster(): Promise<Roster> {
 
 /**
  * Customer rows, for the pages that show them. RLS decides what comes back:
- * every booking for an admin, their own for a signed-in guest, none for
- * anyone else — nothing is filtered here.
+ * every booking for an admin, none for anyone else — nothing is filtered here.
  */
 export async function getBookings(): Promise<Booking[]> {
   if (!supabaseConfigured()) return SEED_BOOKINGS;

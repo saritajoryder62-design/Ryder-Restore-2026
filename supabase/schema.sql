@@ -3,7 +3,7 @@
 --
 -- Never re-run this on the live project: its policies predate admins.sql and
 -- would let any signed-in guest read every booking. If it does get re-run, run
--- admins.sql, clients.sql and admin-panel.sql straight after.
+-- admins.sql and admin-panel.sql straight after.
 
 create extension if not exists pgcrypto;
 

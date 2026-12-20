@@ -3,7 +3,10 @@
 -- Before this, every signed-in user counted as an admin. After it, only users
 -- listed in public.admins can see bookings or change the roster. Every account
 -- that exists when this runs is added as an admin, so run it before anyone
--- else can sign up. Safe to re-run.
+-- else can sign up.
+--
+-- Do NOT re-run on the live project: guests who signed in before guest sign-in
+-- was removed still have accounts, and the insert below would make them admins.
 
 create table if not exists public.admins (
   user_id uuid primary key references auth.users(id) on delete cascade,

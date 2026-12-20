@@ -48,10 +48,10 @@ export default async function AdminLoginPage() {
               email switches accounts.
             </p>
             <Link
-              href="/account"
+              href="/manage"
               className="mt-4 inline-block text-ink underline decoration-clay underline-offset-4 transition-colors hover:decoration-ink"
             >
-              Looking for your own bookings? Go to My bookings
+              Looking for your own booking? Go to Manage booking
             </Link>
           </div>
         )}

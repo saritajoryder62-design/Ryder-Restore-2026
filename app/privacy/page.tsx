@@ -64,17 +64,6 @@ const SECTIONS: LegalSection[] = [
           reference, which we keep so we can refund you if needed.
         </p>
 
-        <h3>When you sign in</h3>
-        <ul>
-          <li>
-            <strong>With Google:</strong> Google shares your name, email address and profile
-            picture with us. We only use your email address, to find your bookings.
-          </li>
-          <li>
-            <strong>With an email link:</strong> we only use your email address.
-          </li>
-        </ul>
-
         <h3>When you contact us</h3>
         <p>
           If you email or message us, we keep what you send so we can reply and help with your
@@ -94,6 +83,10 @@ const SECTIONS: LegalSection[] = [
           information such as your IP address, browser type and the pages you request. This is
           used to keep the website running and secure. We do not use analytics or advertising
           trackers.
+        </p>
+        <p>
+          To stop people guessing booking references, we count booking lookups. The count uses a
+          scrambled copy of the email and IP address, which we usually delete after about a day.
         </p>
       </>
     ),
@@ -135,7 +128,7 @@ const SECTIONS: LegalSection[] = [
         <p>We also use a small number of trusted companies to run the website and bookings:</p>
         <ul>
           <li>
-            <strong>Supabase</strong> stores our bookings and handles sign-in. Its servers for our
+            <strong>Supabase</strong> stores our bookings and handles staff sign-in. Its servers for our
             account are in Japan.
           </li>
           <li>
@@ -147,18 +140,13 @@ const SECTIONS: LegalSection[] = [
             United States and Ireland.
           </li>
           <li>
-            <strong>Google</strong> confirms who you are, but only if you choose to sign in with
-            Google.
-          </li>
-          <li>
-            <strong>Our email service</strong> sends booking confirmations and sign-in links on our
-            behalf.
+            <strong>Our email service</strong> sends booking emails on our behalf.
           </li>
         </ul>
         <p>
           These companies handle your information to provide their service to us, and not for
-          their own marketing. Stripe and Google also have their own privacy policies, which apply
-          when you use their pages.
+          their own marketing. Stripe also has its own privacy policy, which applies when you use
+          its pages.
         </p>
         <p>
           We may also share information when the law requires it, or when it is needed to prevent
@@ -185,13 +173,12 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          We only use the cookies needed to make the website work. If you sign in to see your
-          bookings, a cookie keeps you signed in until you sign out or it expires. We do not use
+          We only use the cookies needed to make the website work. Staff who sign
+          in have a cookie that keeps them signed in until they sign out or it expires. We do not use
           advertising or analytics cookies.
         </p>
         <p>
-          Stripe&rsquo;s checkout page and Google&rsquo;s sign-in page may set their own cookies
-          under their own policies.
+          Stripe&rsquo;s checkout page may set its own cookies under its own policy.
         </p>
       </>
     ),
@@ -212,7 +199,8 @@ const SECTIONS: LegalSection[] = [
           them.
         </li>
         <li>
-          <strong>Your sign-in account:</strong> we keep this until you ask us to delete it.
+          <strong>Guest sign-in accounts:</strong> guests can no longer sign in. If you did so in
+          the past, we keep that account until you ask us to delete it.
         </li>
         <li>
           <strong>Emails you send us:</strong> we keep these for as long as we need them to help
@@ -306,7 +294,7 @@ export default function PrivacyPage() {
       title="Your details,"
       titleTail="kept close."
       lede="What we collect when you book a session, why we need it, and how we look after it. Written to be read, not skimmed past."
-      updated="2026-10-24"
+      updated="2026-12-20"
       summary={SUMMARY}
       sections={SECTIONS}
     />
