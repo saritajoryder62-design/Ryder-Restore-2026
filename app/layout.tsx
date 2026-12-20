@@ -5,7 +5,7 @@ import { BookingProvider } from "@/components/BookingProvider";
 import { getRoster } from "@/lib/roster";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
-import { Analytics } from "@vercel/analytics/next";
+import { SiteAnalytics } from "@/components/SiteAnalytics";
 import { PageViewBeacon } from "@/components/PageViewBeacon";
 import { DemoBanner } from "@/components/DemoBanner";
 import { demoMode } from "@/lib/demo";
@@ -53,7 +53,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <Footer locations={roster.locations} />
         </BookingProvider>
         {demoMode() && <DemoBanner />}
-        <Analytics />
+        <SiteAnalytics />
         <PageViewBeacon />
       </body>
     </html>

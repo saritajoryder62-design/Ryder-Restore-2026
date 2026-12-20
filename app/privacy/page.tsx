@@ -14,6 +14,7 @@ const EMAIL = "kia-ora@ryderrestore.co.nz";
 const SUMMARY = [
   "We collect your name, email and mobile number when you book, so we can confirm your seat and reach you if a session changes.",
   "Stripe takes your payment on its own secure page. Your card details never reach us.",
+  "An AI service helps us plan sessions and draft emails. A person checks every AI-drafted email before it is sent.",
   "We do not sell your details, send marketing emails, or use advertising or tracking cookies.",
   <>
     You can ask to see, correct or delete your information at any time. Email{" "}
@@ -73,16 +74,22 @@ const SECTIONS: LegalSection[] = [
         <h3>Health information</h3>
         <p>
           We do not ask about your health. If you choose to tell us about a health condition, for
-          example so the crew can keep an eye on you, we only use it for that purpose and only the
-          crew on your session will know.
+          example so the crew can keep an eye on you, we only use it for that purpose. If you put it
+          in a written enquiry, the AI service described below may process it too, so please leave
+          out anything you would rather tell the crew in person.
         </p>
 
         <h3>Technical information</h3>
         <p>
           Like most websites, our hosting provider automatically records basic technical
           information such as your IP address, browser type and the pages you request. This is
-          used to keep the website running and secure. We do not use analytics or advertising
-          trackers.
+          used to keep the website running and secure.
+        </p>
+        <p>
+          We count visits to our pages so we know which ones are useful. Our own count stores only
+          the page and the time. We also use Vercel Web Analytics, which records general details
+          such as the page, the site you came from, your country and your type of device. Neither
+          uses cookies, and we do not use advertising trackers.
         </p>
         <p>
           To stop people guessing booking references, we count booking lookups. The count uses a
@@ -117,6 +124,28 @@ const SECTIONS: LegalSection[] = [
     ),
   },
   {
+    id: "ai",
+    title: "How we use AI",
+    body: (
+      <>
+        <p>
+          We use an AI service, Claude by Anthropic, to help us plan sessions and draft emails. It
+          receives your first name, your session details and number of seats, and the text of
+          enquiries we use it to answer.
+        </p>
+        <p>
+          We do not send it your card details, or the email address, mobile number or booking
+          reference on your booking. We also remove email addresses, phone numbers and booking
+          references we detect in enquiries before the AI sees them.
+        </p>
+        <p>
+          Under Anthropic&rsquo;s standard business terms, this information is not used to train
+          its AI. A person checks every AI-drafted email before it is sent.
+        </p>
+      </>
+    ),
+  },
+  {
     id: "who-can-see-it",
     title: "Who can see it",
     body: (
@@ -132,15 +161,19 @@ const SECTIONS: LegalSection[] = [
             account are in Japan.
           </li>
           <li>
-            <strong>Vercel</strong> hosts this website, on servers in the United States and around
-            the world.
+            <strong>Vercel</strong> hosts this website and counts visits to it, on servers in the
+            United States and around the world.
           </li>
           <li>
             <strong>Stripe</strong> takes card payments and processes refunds. It is based in the
             United States and Ireland.
           </li>
           <li>
-            <strong>Our email service</strong> sends booking emails on our behalf.
+            <strong>Google (Gmail) or Resend</strong> sends booking emails on our behalf.
+          </li>
+          <li>
+            <strong>Anthropic</strong> provides the AI service described above. It is based in the
+            United States.
           </li>
         </ul>
         <p>
