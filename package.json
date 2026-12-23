@@ -44,7 +44,7 @@
     "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^24",
+    "@types/node": "^26",
     "@types/nodemailer": "^8.0.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
