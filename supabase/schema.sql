@@ -80,6 +80,10 @@ left join public.bookings b on b.session_id = s.id
 group by s.id;
 
 grant select on public.session_availability to anon, authenticated;
+-- Supabase gives new objects in public every privilege by default. This view
+-- adds up bookings, so it cannot be written to anyway, but keep it read-only.
+revoke insert, update, delete, truncate, references, trigger
+  on public.session_availability from anon, authenticated;
 
 -- -------------------------------------------------------------- book_seats
 -- The only supported way to create a booking. Locks the session row, so two
